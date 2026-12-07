@@ -665,4 +665,144 @@ public sealed class MultiFormatExportTests
             host.Hide();
         });
     }
+
+    [Fact]
+    public void ExportServices_HandleInternalOrders_MultilineWrapping_CsvFormulaSafety_AndNoInflatedValorNetoSum()
+    {
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        AppSettings settings = new();
+        string outDir = Path.Combine(Path.GetTempPath(), $"sispro_exp_v470_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(outDir);
+
+        try
+        {
+            List<WorkOrderSearchRow> searchRows =
+            [
+                new()
+                {
+                    IdOt = 1,
+                    NumeroOt = 99010,
+                    Fecha = new DateTime(2026, 12, 2),
+                    Proveedor = "MAESTRANZA CAMBIASO SPA",
+                    Solicitante = "B. Arriagada",
+                    Cantidad = 2,
+                    Detalle = "Línea 1: Desmontaje completo\nLínea 2: Rectificado de eje\nLínea 3: Balanceo dinámico\nLínea 4: Pruebas finales",
+                    Observacion = "=HYPERLINK(\"http://evil.invalid\", \"Click\")",
+                    ValorNeto = 500000m,
+                    Estado = WorkOrderStatus.Abierta,
+                    FirmasSeleccionadas = SignatureOption.Ambas
+                },
+                new()
+                {
+                    IdOt = 1,
+                    NumeroOt = 99010,
+                    Fecha = new DateTime(2026, 12, 2),
+                    Proveedor = "MAESTRANZA CAMBIASO SPA",
+                    Solicitante = "B. Arriagada",
+                    Cantidad = 1,
+                    Detalle = "Ítem breve",
+                    Observacion = "+1+2",
+                    ValorNeto = 500000m,
+                    Estado = WorkOrderStatus.Abierta,
+                    FirmasSeleccionadas = SignatureOption.Ambas
+                }
+            ];
+
+            string longFilter = "Orden descendente | Proveedor = MAESTRANZA CAMBIASO SPA | Solicitante = Boris Arriagada | Estado = Abierta | Rango = 01-01-2026 al 31-12-2026 | Planta = Placilla";
+            TabularReportData searchReport = DocumentExportService.BuildWorkOrdersReport(searchRows, longFilter);
+            ExportColumn searchNetCol = Assert.Single(searchReport.Columns, c => c.Header == "Valor Neto");
+            Assert.False(searchNetCol.SumInFooter);
+
+            TabularReportData selectedReport = DocumentExportService.BuildSelectedWorkOrdersReport(
+                [
+                    new WorkOrder
+                    {
+                        IdOt = 1,
+                        NumeroOt = 99010,
+                        TipoOrden = "Interna",
+                        FechaOt = new DateTime(2026, 12, 2),
+                        ValorNeto = 500000m
+                    }
+                ],
+                longFilter);
+            ExportColumn selectedNetCol = Assert.Single(selectedReport.Columns, c => c.Header == "Valor Neto");
+            Assert.True(selectedNetCol.SumInFooter);
+
+            string xlsxSearch = Path.Combine(outDir, "search_wrap.xlsx");
+            string csvSearch = Path.Combine(outDir, "search_safe.csv");
+            string pdfSearch = Path.Combine(outDir, "search_wrap.pdf");
+            ExcelExportService excel = new(settings);
+            CsvExportService csv = new();
+            PdfExportService pdf = new(settings);
+            WordExportService word = new(settings);
+
+            excel.ExportTabularReport(searchReport, xlsxSearch);
+            csv.ExportTabularReport(searchReport, csvSearch);
+            pdf.ExportTabularReport(searchReport, pdfSearch);
+
+            using (XLWorkbook wb = new(xlsxSearch))
+            {
+                IXLWorksheet ws = wb.Worksheet(1);
+                // En reportes tabulares, la fila 5 es el encabezado, filas 6-7 datos y fila 8 totales.
+                Assert.True(ws.Row(6).Height > ws.Row(7).Height);
+                int netColIndex = searchReport.Columns.ToList().FindIndex(c => c.Header == "Valor Neto") + 1;
+                Assert.False(ws.Cell(8, netColIndex).HasFormula);
+            }
+
+            string csvContent = File.ReadAllText(csvSearch, Encoding.UTF8);
+            Assert.Contains("'=HYPERLINK", csvContent);
+            Assert.Contains("'+1+2", csvContent);
+            Assert.DoesNotContain("\"=HYPERLINK", csvContent);
+
+            WorkOrder internalOrder = new()
+            {
+                NumeroOt = 99011,
+                TipoOrden = "Interna",
+                FechaOt = new DateTime(2026, 12, 2),
+                NombreProveedor = "TALLER INTERNO PLANTA",
+                RutaActivo = "CAMBIASO\\PLACILLA\\LINEA 1",
+                AliasSolicitante = "B. Arriagada",
+                NombreSolicitante = "Boris Arriagada Rojas",
+                ValorNeto = 1234567890m,
+                MostrarValorNeto = true,
+                Detalles = Enumerable.Range(1, 30)
+                    .Select(i => new WorkOrderDetail { IdDet = i, Cantidad = 1, Descripcion = $"Actividad interna N° {i} con texto extenso de mantenimiento preventivo." })
+                    .ToList()
+            };
+
+            string internalDocx = Path.Combine(outDir, "internal.docx");
+            string internalPdf = Path.Combine(outDir, "internal.pdf");
+            word.ExportWorkOrderDocument(internalOrder, internalDocx, SignatureOption.Ambas);
+            pdf.ExportWorkOrderDocument(internalOrder, internalPdf, SignatureOption.Ambas);
+
+            using (WordprocessingDocument doc = WordprocessingDocument.Open(internalDocx, false))
+            {
+                string innerText = doc.MainDocumentPart!.Document.InnerText;
+                Assert.Contains("ORDEN DE TRABAJO INTERNA", innerText);
+                Assert.DoesNotContain("ORDEN DE TRABAJO EXTERNA", innerText);
+                Assert.NotEmpty(doc.MainDocumentPart.Document.Descendants<TableGrid>());
+            }
+
+            byte[] pdfBytes = File.ReadAllBytes(internalPdf);
+            Assert.Equal((byte)'%', pdfBytes[0]);
+            Assert.Equal((byte)'P', pdfBytes[1]);
+            Assert.Equal((byte)'D', pdfBytes[2]);
+            Assert.Equal((byte)'F', pdfBytes[3]);
+            Assert.Contains(pdfBytes.Take(20).ToArray(), b => b == 0xE2);
+
+            string internalPdfText = Encoding.GetEncoding(1252).GetString(pdfBytes);
+            Assert.Contains("ORDEN DE TRABAJO INTERNA", internalPdfText);
+            Assert.DoesNotContain("ORDEN DE TRABAJO EXTERNA", internalPdfText);
+            Assert.Contains("1.234.567.890", internalPdfText);
+            Assert.Contains("Página 1 de ", internalPdfText);
+            Assert.Contains("Página 2 de ", internalPdfText);
+        }
+        finally
+        {
+            if (Directory.Exists(outDir))
+            {
+                Directory.Delete(outDir, recursive: true);
+            }
+        }
+    }
 }

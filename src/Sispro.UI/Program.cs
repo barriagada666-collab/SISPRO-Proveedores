@@ -1,4 +1,6 @@
 using System.Globalization;
+using Sispro.Core;
+using Sispro.Core.Diagnostics;
 using Sispro.Core.Dtos;
 using Sispro.Services;
 using Sispro.UI.Forms;
@@ -9,8 +11,11 @@ namespace Sispro.UI;
 internal static class Program
 {
     [STAThread]
-    private static void Main()
+    private static void Main(string[] args)
     {
+        bool isPortable = AppRuntimePaths.Initialize(args);
+        AppLogger.Info("Sistema", $"Iniciando {AppMetadata.ShortName} v{AppMetadata.Version} ({AppRuntimePaths.ExecutionModeLabel}).");
+
         CultureInfo clCulture = CultureInfo.GetCultureInfo("es-CL");
         CultureInfo.DefaultThreadCurrentCulture = clCulture;
         CultureInfo.DefaultThreadCurrentUICulture = clCulture;
@@ -18,50 +23,70 @@ internal static class Program
         ApplicationConfiguration.Initialize();
 
         Application.ThreadException += (_, e) =>
-            CambiasoTheme.ShowError(null, $"Se produjo un error inesperado:\n{e.Exception.Message}");
+            AppErrorHandler.HandleCritical(e.Exception, "procesar una acción en la interfaz");
 
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>
         {
             if (e.ExceptionObject is Exception ex)
             {
-                CambiasoTheme.ShowError(null, $"Error crítico de aplicación:\n{ex.Message}");
+                AppErrorHandler.HandleCritical(ex, "ejecutar el proceso principal");
             }
         };
 
-        using SisproApplicationContext context = InitializeContextWithSplash();
-
-        while (true)
+        TaskScheduler.UnobservedTaskException += (_, e) =>
         {
-            using LoginForm login = new(context);
-            if (login.ShowDialog() != DialogResult.OK || login.AuthenticatedSession is null)
-            {
-                break;
-            }
+            AppLogger.Error("Tareas", "Excepción no observada en tarea en segundo plano.", e.Exception);
+            e.SetObserved();
+        };
 
-            using MainForm main = new(context, login.AuthenticatedSession);
-            Application.Run(main);
-
-            if (!main.LogoutRequested)
-            {
-                break;
-            }
-
-            context.CurrentSession = null;
+        SisproApplicationContext context;
+        try
+        {
+            context = InitializeContextWithSplash(isPortable);
         }
+        catch (Exception ex)
+        {
+            AppErrorHandler.HandleCritical(ex, "inicializar la base de datos y los servicios del sistema");
+            return;
+        }
+
+        using (context)
+        {
+            while (true)
+            {
+                using LoginForm login = new(context);
+                if (login.ShowDialog() != DialogResult.OK || login.AuthenticatedSession is null)
+                {
+                    break;
+                }
+
+                AppLogger.Info("Seguridad", $"Sesión iniciada en UI por '{login.AuthenticatedSession.Usuario.AliasUsuario}'.");
+                using MainForm main = new(context, login.AuthenticatedSession);
+                Application.Run(main);
+
+                if (!main.LogoutRequested)
+                {
+                    break;
+                }
+
+                context.CurrentSession = null;
+            }
+        }
+
+        AppLogger.Info("Sistema", $"Cierre limpio de {AppMetadata.ShortName} v{AppMetadata.Version}.");
     }
 
-    private static SisproApplicationContext InitializeContextWithSplash()
+    private static SisproApplicationContext InitializeContextWithSplash(bool isPortable)
     {
         using SplashForm splash = new();
         splash.Show();
-        splash.SetProgress(25, "Cargando configuración corporativa...");
+        splash.SetProgress(25, isPortable ? "Cargando configuración portable local..." : "Cargando configuración corporativa...");
         AppSettings settings = AppSettingsStore.Load();
 
-        splash.SetProgress(65, "Inicializando servicios, grupos y motor SQLite WAL...");
+        splash.SetProgress(65, "Inicializando servicios y motor SQLite WAL...");
         SisproApplicationContext context = new(settings);
 
         splash.SetProgress(100, "Sistema listo.");
-        Thread.Sleep(250);
         splash.Close();
         return context;
     }

@@ -31,7 +31,7 @@ public sealed class UserRepository(SqliteConnectionFactory factory) : IUserRepos
     {
         using SqliteConnection conn = factory.OpenConnection();
         using SqliteCommand cmd = conn.CreateCommand();
-        cmd.CommandText = $"{SelectBase} WHERE LOWER(u.alias_usuario) = LOWER($alias) LIMIT 1;";
+        cmd.CommandText = $"{SelectBase} WHERE u.alias_usuario = $alias COLLATE NOCASE LIMIT 1;";
         cmd.Parameters.AddWithValue("$alias", alias.Trim());
         using SqliteDataReader rdr = cmd.ExecuteReader();
         return rdr.Read() ? MapUser(rdr) : null;

@@ -21,7 +21,7 @@ public sealed class AboutDialog : Form
     {
         Text = $"Acerca de {AppMetadata.ShortName}";
         Icon = IconCatalog.GetAppIcon();
-        ClientSize = new Size(536, 412);
+        ClientSize = new Size(568, 490);
         StartPosition = FormStartPosition.CenterParent;
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
@@ -52,7 +52,7 @@ public sealed class AboutDialog : Form
             Font = CambiasoTheme.SectionFont,
             ForeColor = Color.White,
             Location = new Point(154, 16),
-            Size = new Size(340, 42)
+            Size = new Size(378, 42)
         };
 
         LblVersion = new Label
@@ -78,18 +78,28 @@ public sealed class AboutDialog : Form
             Dock = DockStyle.Top,
             AutoSize = true,
             ColumnCount = 2,
-            RowCount = 5,
+            RowCount = 8,
             BackColor = CambiasoTheme.CardBackground,
             Padding = new Padding(14, 12, 14, 12)
         };
-        infoGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 168));
+        infoGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 172));
         infoGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+
+        string dbPath = ctx?.Settings.DatabasePath ?? AppRuntimePaths.DefaultDatabasePath;
+        string logsDir = AppRuntimePaths.LogsDirectory;
 
         LblReleaseDate = AddInfoRow(infoGrid, 0, "Fecha de versión:", AppMetadata.ReleaseDate);
         LblCompany = AddInfoRow(infoGrid, 1, "Empresa desarrolladora:", $"{AppMetadata.DeveloperCompany} — Departamento Mantención");
         AddInfoRow(infoGrid, 2, "Plataforma:", ".NET 10 WinForms · SQLite 3 (WAL)");
-        AddInfoRow(infoGrid, 3, "Empresa configurada:", ctx?.Settings.CompanyName ?? AppMetadata.DeveloperCompany);
-        AddInfoRow(infoGrid, 4, "Descripción:", AppMetadata.Description);
+        AddInfoRow(infoGrid, 3, "Modo de ejecución:", AppRuntimePaths.ExecutionModeLabel);
+        AddInfoRow(infoGrid, 4, "Empresa configurada:", ctx?.Settings.CompanyName ?? AppMetadata.DeveloperCompany);
+        Label lblDb = AddInfoRow(infoGrid, 5, "Base de datos:", dbPath);
+        lblDb.AutoEllipsis = true;
+        _toolTip.SetToolTip(lblDb, dbPath);
+        Label lblLogs = AddInfoRow(infoGrid, 6, "Carpeta de logs:", logsDir);
+        lblLogs.AutoEllipsis = true;
+        _toolTip.SetToolTip(lblLogs, logsDir);
+        AddInfoRow(infoGrid, 7, "Descripción:", AppMetadata.Description);
 
         body.Controls.Add(infoGrid);
 
@@ -131,7 +141,7 @@ public sealed class AboutDialog : Form
             Font = CambiasoTheme.BodyFont,
             ForeColor = CambiasoTheme.TextPrimary,
             AutoSize = true,
-            MaximumSize = new Size(275, 0),
+            MaximumSize = new Size(320, 0),
             Margin = new Padding(0, 4, 0, 4)
         };
         grid.Controls.Add(lblCap, 0, row);

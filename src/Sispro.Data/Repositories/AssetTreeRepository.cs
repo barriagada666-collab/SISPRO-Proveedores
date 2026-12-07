@@ -319,9 +319,10 @@ public sealed class AssetTreeRepository(SqliteConnectionFactory factory) : IAsse
 
         // Cargar nombres de los nodos consultados para mostrar el registro exacto asociado
         Dictionary<int, (string Desc, int Nivel)> nodeNames = [];
-        using (SqliteCommand nCmd = conn.CreateCommand())
+        foreach (int[] slice in RepositoryHelpers.ChunkIds(ids))
         {
-            string nClause = RepositoryHelpers.AddInParameters(nCmd, "nd", ids);
+            using SqliteCommand nCmd = conn.CreateCommand();
+            string nClause = RepositoryHelpers.AddInParameters(nCmd, "nd", slice);
             nCmd.CommandText = $"SELECT id_activo, descripcion, nivel FROM Activos WHERE id_activo IN ({nClause});";
             using SqliteDataReader nRdr = nCmd.ExecuteReader();
             while (nRdr.Read())
@@ -330,57 +331,69 @@ public sealed class AssetTreeRepository(SqliteConnectionFactory factory) : IAsse
             }
         }
 
-        using SqliteCommand cmd = conn.CreateCommand();
-        string inClause = RepositoryHelpers.AddInParameters(cmd, "aid", ids);
-        string orClause = string.Join(" OR ", cols.Select(c => $"o.{c} IN ({inClause})"));
-
-        cmd.CommandText = $"""
-            SELECT o.id_ot, o.n_ot, o.fecha_ot, o.estado,
-                   o.id_n1, o.id_n2, o.id_n3, o.id_n4, o.id_n5,
-                   o.id_n6, o.id_n7, o.id_n8, o.id_n9, o.id_n10,
-                   p.nom_prov, COALESCE(s.alias, 'Sin solicitante'), o.ruta_activo
-            FROM OrdenesTrabajo o
-            INNER JOIN Proveedores p ON p.id_prov = o.id_prov
-            LEFT JOIN Solicitantes s ON s.id_sol = o.id_sol
-            WHERE {orClause}
-            ORDER BY o.fecha_ot DESC, o.id_ot DESC;
-            """;
-
         HashSet<int> idSet = [.. ids];
-        List<RelatedWorkOrderInfo> result = [];
-        using SqliteDataReader rdr = cmd.ExecuteReader();
-        while (rdr.Read())
+        Dictionary<int, RelatedWorkOrderInfo> byOtId = [];
+        foreach (int[] slice in RepositoryHelpers.ChunkIds(ids))
         {
-            int matchedId = 0;
-            int matchedLevel = 0;
-            for (int lvl = 10; lvl >= 1; lvl--)
+            using SqliteCommand cmd = conn.CreateCommand();
+            string inClause = RepositoryHelpers.AddInParameters(cmd, "aid", slice);
+            string orClause = string.Join(" OR ", cols.Select(c => $"o.{c} IN ({inClause})"));
+
+            cmd.CommandText = $"""
+                SELECT o.id_ot, o.n_ot, o.fecha_ot, o.estado,
+                       o.id_n1, o.id_n2, o.id_n3, o.id_n4, o.id_n5,
+                       o.id_n6, o.id_n7, o.id_n8, o.id_n9, o.id_n10,
+                       p.nom_prov, COALESCE(s.alias, 'Sin solicitante'), o.ruta_activo
+                FROM OrdenesTrabajo o
+                INNER JOIN Proveedores p ON p.id_prov = o.id_prov
+                LEFT JOIN Solicitantes s ON s.id_sol = o.id_sol
+                WHERE {orClause}
+                ORDER BY o.fecha_ot DESC, o.id_ot DESC;
+                """;
+
+            using SqliteDataReader rdr = cmd.ExecuteReader();
+            while (rdr.Read())
             {
-                int val = rdr.GetInt32(3 + lvl);
-                if (val > 0 && idSet.Contains(val))
+                int otId = rdr.GetInt32(0);
+                if (byOtId.ContainsKey(otId))
                 {
-                    matchedId = val;
-                    matchedLevel = lvl;
-                    break;
+                    continue;
                 }
+
+                int matchedId = 0;
+                int matchedLevel = 0;
+                for (int lvl = 10; lvl >= 1; lvl--)
+                {
+                    int val = rdr.GetInt32(3 + lvl);
+                    if (val > 0 && idSet.Contains(val))
+                    {
+                        matchedId = val;
+                        matchedLevel = lvl;
+                        break;
+                    }
+                }
+
+                string nodeLabel = nodeNames.TryGetValue(matchedId, out (string Desc, int Nivel) info)
+                    ? $"{info.Desc} (#{matchedId})"
+                    : $"Activo #{matchedId}";
+
+                byOtId[otId] = new RelatedWorkOrderInfo
+                {
+                    IdOt = otId,
+                    NumeroOt = rdr.GetInt32(1),
+                    FechaOt = RepositoryHelpers.ParseIsoDate(rdr.GetString(2)),
+                    Estado = (WorkOrderStatus)rdr.GetInt32(3),
+                    TipoRelacion = $"Activo Nivel {matchedLevel}",
+                    RegistroAsociado = nodeLabel,
+                    InfoAdicional = $"Proveedor: {rdr.GetString(14)} | Solicitante: {rdr.GetString(15)} | Ruta: {rdr.GetString(16)}"
+                };
             }
-
-            string nodeLabel = nodeNames.TryGetValue(matchedId, out (string Desc, int Nivel) info)
-                ? $"{info.Desc} (#{matchedId})"
-                : $"Activo #{matchedId}";
-
-            result.Add(new RelatedWorkOrderInfo
-            {
-                IdOt = rdr.GetInt32(0),
-                NumeroOt = rdr.GetInt32(1),
-                FechaOt = DateTime.TryParseExact(rdr.GetString(2), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime dt) ? dt : DateTime.Today,
-                Estado = (WorkOrderStatus)rdr.GetInt32(3),
-                TipoRelacion = $"Activo Nivel {matchedLevel}",
-                RegistroAsociado = nodeLabel,
-                InfoAdicional = $"Proveedor: {rdr.GetString(14)} | Solicitante: {rdr.GetString(15)} | Ruta: {rdr.GetString(16)}"
-            });
         }
 
-        return result;
+        return byOtId.Values
+            .OrderByDescending(static o => o.FechaOt)
+            .ThenByDescending(static o => o.IdOt)
+            .ToList();
     }
 
     public int ReassignWorkOrdersNode(IReadOnlyCollection<int> sourceAssetIds, IReadOnlyList<int> targetPathIds, string targetBreadcrumb)
@@ -398,28 +411,32 @@ public sealed class AssetTreeRepository(SqliteConnectionFactory factory) : IAsse
             return 0;
         }
 
+        int affected = 0;
         using SqliteTransaction tx = conn.BeginTransaction();
-        using SqliteCommand cmd = conn.CreateCommand();
-        cmd.Transaction = tx;
-        string inClause = RepositoryHelpers.AddInParameters(cmd, "src", ids);
-        string orClause = string.Join(" OR ", cols.Select(c => $"{c} IN ({inClause})"));
-
-        for (int i = 0; i < 10; i++)
+        foreach (int[] slice in RepositoryHelpers.ChunkIds(ids))
         {
-            cmd.Parameters.AddWithValue($"$n{i + 1}", i < targetPathIds.Count ? targetPathIds[i] : 0);
+            using SqliteCommand cmd = conn.CreateCommand();
+            cmd.Transaction = tx;
+            string inClause = RepositoryHelpers.AddInParameters(cmd, "src", slice);
+            string orClause = string.Join(" OR ", cols.Select(c => $"{c} IN ({inClause})"));
+
+            for (int i = 0; i < 10; i++)
+            {
+                cmd.Parameters.AddWithValue($"$n{i + 1}", i < targetPathIds.Count ? targetPathIds[i] : 0);
+            }
+            cmd.Parameters.AddWithValue("$niv", Math.Clamp(targetPathIds.Count, 2, 10));
+            cmd.Parameters.AddWithValue("$ruta", targetBreadcrumb.Trim());
+
+            cmd.CommandText = $"""
+                UPDATE OrdenesTrabajo
+                SET id_n1 = $n1, id_n2 = $n2, id_n3 = $n3, id_n4 = $n4, id_n5 = $n5,
+                    id_n6 = $n6, id_n7 = $n7, id_n8 = $n8, id_n9 = $n9, id_n10 = $n10,
+                    id_nivel = $niv, ruta_activo = $ruta
+                WHERE {orClause};
+                """;
+
+            affected += cmd.ExecuteNonQuery();
         }
-        cmd.Parameters.AddWithValue("$niv", Math.Clamp(targetPathIds.Count, 2, 10));
-        cmd.Parameters.AddWithValue("$ruta", targetBreadcrumb.Trim());
-
-        cmd.CommandText = $"""
-            UPDATE OrdenesTrabajo
-            SET id_n1 = $n1, id_n2 = $n2, id_n3 = $n3, id_n4 = $n4, id_n5 = $n5,
-                id_n6 = $n6, id_n7 = $n7, id_n8 = $n8, id_n9 = $n9, id_n10 = $n10,
-                id_nivel = $niv, ruta_activo = $ruta
-            WHERE {orClause};
-            """;
-
-        int affected = cmd.ExecuteNonQuery();
         tx.Commit();
         return affected;
     }
@@ -439,14 +456,18 @@ public sealed class AssetTreeRepository(SqliteConnectionFactory factory) : IAsse
             return 0;
         }
 
+        int affected = 0;
         using SqliteTransaction tx = conn.BeginTransaction();
-        using SqliteCommand cmd = conn.CreateCommand();
-        cmd.Transaction = tx;
-        string inClause = RepositoryHelpers.AddInParameters(cmd, "aid", ids);
-        string orClause = string.Join(" OR ", cols.Select(c => $"{c} IN ({inClause})"));
-        cmd.Parameters.AddWithValue("$prov", targetProviderId);
-        cmd.CommandText = $"UPDATE OrdenesTrabajo SET id_prov = $prov WHERE {orClause};";
-        int affected = cmd.ExecuteNonQuery();
+        foreach (int[] slice in RepositoryHelpers.ChunkIds(ids))
+        {
+            using SqliteCommand cmd = conn.CreateCommand();
+            cmd.Transaction = tx;
+            string inClause = RepositoryHelpers.AddInParameters(cmd, "aid", slice);
+            string orClause = string.Join(" OR ", cols.Select(c => $"{c} IN ({inClause})"));
+            cmd.Parameters.AddWithValue("$prov", targetProviderId);
+            cmd.CommandText = $"UPDATE OrdenesTrabajo SET id_prov = $prov WHERE {orClause};";
+            affected += cmd.ExecuteNonQuery();
+        }
         tx.Commit();
         return affected;
     }

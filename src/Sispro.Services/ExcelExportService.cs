@@ -29,12 +29,12 @@ public sealed class ExcelExportService(AppSettings settings)
     {
         ArgumentNullException.ThrowIfNull(report);
         ArgumentException.ThrowIfNullOrWhiteSpace(outputPath);
-
-        string? dir = Path.GetDirectoryName(outputPath);
-        if (!string.IsNullOrEmpty(dir))
+        if (report.Columns.Count == 0)
         {
-            Directory.CreateDirectory(dir);
+            throw new InvalidOperationException("Debe seleccionar al menos una columna para generar el reporte Excel.");
         }
+
+        ExportSanitizer.EnsureOutputDirectory(outputPath);
 
         string assetsDir = assetsDirectory ?? Path.Combine(AppContext.BaseDirectory, "Assets");
         string safeSheet = SanitizeSheetName(report.SheetName);
@@ -44,7 +44,10 @@ public sealed class ExcelExportService(AppSettings settings)
         ws.PageSetup.PageOrientation = report.Landscape ? XLPageOrientation.Landscape : XLPageOrientation.Portrait;
         ws.PageSetup.PaperSize = XLPaperSize.LetterPaper;
         ws.PageSetup.FitToPages(1, 0);
-        ws.PageSetup.Footer.Left.AddText($"SISPRO — {settings.CompanyName} · {settings.CompanyDepartment}");
+        string footerLeft = string.IsNullOrWhiteSpace(report.FooterNote)
+            ? $"SISPRO — {settings.CompanyName} · {settings.CompanyDepartment}"
+            : ExportSanitizer.SanitizeXmlText(report.FooterNote);
+        ws.PageSetup.Footer.Left.AddText(footerLeft);
         ws.PageSetup.Footer.Right.AddText("Página &P de &N");
 
         int colCount = Math.Max(1, report.Columns.Count);
@@ -77,9 +80,9 @@ public sealed class ExcelExportService(AppSettings settings)
         titleRange.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
 
         IXLRange subRange = ws.Range(2, textStartCol, 2, colCount).Merge();
-        subRange.Value = string.IsNullOrWhiteSpace(report.Subtitle)
+        subRange.Value = ExportSanitizer.SanitizeXmlText(string.IsNullOrWhiteSpace(report.Subtitle)
             ? $"{settings.CompanyName} — {settings.CompanyDepartment}"
-            : report.Subtitle;
+            : report.Subtitle);
         subRange.Style.Font.FontName = "Segoe UI";
         subRange.Style.Font.FontSize = 9.5;
         subRange.Style.Font.FontColor = CambiasoGold;
@@ -185,7 +188,7 @@ public sealed class ExcelExportService(AppSettings settings)
         for (int c = 0; c < colCount; c++)
         {
             ExportColumn col = report.Columns[c];
-            int sampleEnd = Math.Min(lastTableRow, headerRow + 300);
+            int sampleEnd = Math.Min(lastTableRow, headerRow + 500);
             int maxLineLen = col.Header.Length + 4;
             for (int r = firstDataRow; r <= sampleEnd; r++)
             {
@@ -217,8 +220,15 @@ public sealed class ExcelExportService(AppSettings settings)
             finalColWidths[c] = targetW;
         }
 
-        ws.Row(headerRow).Height = 26;
-        for (int r = firstDataRow; r <= lastDataRow; r++)
+        int maxHeaderLines = 1;
+        for (int c = 0; c < colCount; c++)
+        {
+            int hdrLines = CountWrappedLines(report.Columns[c].Header, Math.Max(8, (int)Math.Floor(finalColWidths[c] * 0.90)));
+            if (hdrLines > maxHeaderLines) maxHeaderLines = hdrLines;
+        }
+        ws.Row(headerRow).Height = Math.Max(26.0, (maxHeaderLines * 15.0) + 6.0);
+
+        for (int r = firstDataRow; r <= lastTableRow; r++)
         {
             int maxRowLines = 1;
             for (int c = 0; c < colCount; c++)
@@ -226,16 +236,11 @@ public sealed class ExcelExportService(AppSettings settings)
                 string txt = ws.Cell(r, c + 1).GetFormattedString();
                 if (string.IsNullOrEmpty(txt)) continue;
                 int charsPerLine = Math.Max(8, (int)Math.Floor(finalColWidths[c] * 0.90));
-                int cellLines = 0;
-                foreach (string part in txt.Replace("\r\n", "\n").Split('\n'))
-                {
-                    cellLines += Math.Max(1, (int)Math.Ceiling(part.Length / (double)charsPerLine));
-                }
-
+                int cellLines = CountWrappedLines(txt, charsPerLine);
                 if (cellLines > maxRowLines) maxRowLines = cellLines;
             }
 
-            ws.Row(r).Height = Math.Max(20.0, (maxRowLines * 14.5) + 6.0);
+            ws.Row(r).Height = Math.Max(r > lastDataRow ? 22.0 : 20.0, (maxRowLines * 14.5) + 6.0);
         }
 
         wb.SaveAs(outputPath);
@@ -276,7 +281,7 @@ public sealed class ExcelExportService(AppSettings settings)
         else
         {
             ws.Range(1, 1, 5, 3).Merge();
-            ws.Cell(1, 1).Value = settings.CompanyName;
+            ws.Cell(1, 1).Value = ExportSanitizer.SanitizeXmlText(settings.CompanyName);
             ws.Cell(1, 1).Style.Font.Bold = true;
             ws.Cell(1, 1).Style.Font.FontSize = 16;
             ws.Cell(1, 1).Style.Font.FontColor = CambiasoOlive;
@@ -289,7 +294,7 @@ public sealed class ExcelExportService(AppSettings settings)
         headerBox.Style.Border.OutsideBorderColor = CambiasoNavy;
 
         ws.Range(1, 4, 1, 6).Merge().Value = ExportSanitizer.SanitizeXmlText($"RUT: {settings.CompanyRut}  ·  {settings.CompanyDepartment}");
-        ws.Range(2, 4, 2, 6).Merge().Value = "ORDEN DE TRABAJO EXTERNA";
+        ws.Range(2, 4, 2, 6).Merge().Value = ExportSanitizer.SanitizeXmlText(ExportSanitizer.GetWorkOrderDocumentTitle(order));
         ws.Range(3, 4, 4, 6).Merge().Value = $"OT N° {order.NumeroOt:D6}";
         ws.Range(5, 4, 5, 6).Merge().Value = $"FECHA OT: {order.FechaOt:dd-MM-yyyy}";
 
@@ -349,9 +354,9 @@ public sealed class ExcelExportService(AppSettings settings)
             ws.Range(r, 2, r, 3).Style.Alignment.WrapText = true;
             ws.Range(r, 5, r, 6).Style.Alignment.WrapText = true;
             ws.Range(r, 1, r, 6).Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
-            int leftLines = Math.Max(1, (int)Math.Ceiling(ws.Cell(r, 2).GetString().Length / 44.0));
-            int rightLines = Math.Max(1, (int)Math.Ceiling(ws.Cell(r, 5).GetString().Length / 40.0));
-            ws.Row(r).Height = Math.Max(20, Math.Max(leftLines, rightLines) * 16);
+            int leftLines = CountWrappedLines(ws.Cell(r, 2).GetString(), 40);
+            int rightLines = CountWrappedLines(ws.Cell(r, 5).GetString(), 36);
+            ws.Row(r).Height = Math.Max(20, (Math.Max(leftLines, rightLines) * 16) + 4);
         }
 
         IXLRange infoBox = ws.Range(7, 1, 11, 6);
@@ -384,8 +389,8 @@ public sealed class ExcelExportService(AppSettings settings)
             descRange.Value = ExportSanitizer.SanitizeXmlText(d.Descripcion);
             descRange.Style.Alignment.WrapText = true;
 
-            int lines = Math.Max(1, (int)Math.Ceiling(d.Descripcion.Length / 92.0));
-            ws.Row(row).Height = Math.Max(22, lines * 16);
+            int lines = CountWrappedLines(d.Descripcion, 84);
+            ws.Row(row).Height = Math.Max(22, (lines * 16) + 4);
 
             if (row % 2 == 1)
             {
@@ -450,8 +455,8 @@ public sealed class ExcelExportService(AppSettings settings)
         IXLRange summaryBox = ws.Range(obsRow, 1, obsRow, 6);
         summaryBox.Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
         summaryBox.Style.Border.OutsideBorderColor = CambiasoOlive;
-        int obsLines = Math.Max(1, (int)Math.Ceiling(obsText.Length / 68.0));
-        ws.Row(obsRow).Height = Math.Max(26, obsLines * 16);
+        int obsLines = CountWrappedLines(obsText, 64);
+        ws.Row(obsRow).Height = Math.Max(26, (obsLines * 16) + 6);
 
         // Pie dinámico de firmas (si no hay ninguna seleccionada, el pie queda vacío)
         List<WorkOrderSignatureSlot> slots = WorkOrderSignatureLayout.BuildSlots(order, signatureOption, assetsDir);
@@ -470,7 +475,7 @@ public sealed class ExcelExportService(AppSettings settings)
             {
                 WorkOrderSignatureSlot slot = slots[i];
                 (int c1, int c2) = spans[i];
-                int picCol = c1 == 1 && c2 == 3 ? 2 : (c1 == 4 && c2 == 6 ? 5 : c1);
+                int picCol = (c1 + c2) / 2;
 
                 if (!string.IsNullOrEmpty(slot.AssetImagePath) && File.Exists(slot.AssetImagePath))
                 {
@@ -569,9 +574,26 @@ public sealed class ExcelExportService(AppSettings settings)
                 break;
 
             default:
-                cell.Value = ExportSanitizer.SanitizeXmlText(Convert.ToString(val, CultureInfo.InvariantCulture));
+                cell.Value = ExportSanitizer.SanitizeXmlText(Convert.ToString(val, ClCulture));
                 break;
         }
+    }
+
+    private static int CountWrappedLines(string? text, int charsPerLine)
+    {
+        if (string.IsNullOrEmpty(text))
+        {
+            return 1;
+        }
+
+        int width = Math.Max(1, charsPerLine);
+        int totalLines = 0;
+        foreach (string rawLine in text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n'))
+        {
+            totalLines += Math.Max(1, (int)Math.Ceiling(rawLine.Length / (double)width));
+        }
+
+        return Math.Max(1, totalLines);
     }
 
     private static string SanitizeSheetName(string name)

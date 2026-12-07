@@ -30,6 +30,7 @@ Desktop.ini
 .DS_Store
 
 # Secrets
+USUARIOS_Y_CLAVES.md
 *.token
 .github_token
 .env

@@ -232,6 +232,20 @@ public sealed class UserManagementService(
         bool catalogTouched = false;
         if (user.EsSolicitante)
         {
+            if (existing.EsSolicitante && !string.Equals(existing.AliasUsuario, user.AliasUsuario, StringComparison.OrdinalIgnoreCase))
+            {
+                Requester? renamedTarget = requesters.GetByAlias(existing.AliasUsuario);
+                if (renamedTarget is not null && requesters.GetByAlias(user.AliasUsuario) is null)
+                {
+                    renamedTarget.Alias = user.AliasUsuario;
+                    renamedTarget.Nombre = user.NombreUsuario;
+                    renamedTarget.ApellidoPaterno = user.ApePatUsuario;
+                    renamedTarget.ApellidoMaterno = user.ApeMatUsuario;
+                    renamedTarget.Activo = user.Activo;
+                    requesters.Update(renamedTarget);
+                }
+            }
+
             requesters.EnsureFromUser(user);
             catalogTouched = true;
             if (requesterSignature is not null || clearRequesterSignature)
@@ -907,34 +921,8 @@ public sealed class UserManagementService(
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
 
-    private void EnsureAdministrator(UserSession? session, string actionDescription)
-    {
-        if (session is null || !session.Usuario.Activo)
-        {
-            audit.Log(
-                session?.Usuario.AliasUsuario ?? "ANONIMO",
-                "Seguridad",
-                "ACCESO_NO_AUTORIZADO",
-                $"Intento sin sesión activa en Gestión de Usuarios: {actionDescription}.");
-            throw new UnauthorizedAccessException($"Acceso denegado: no existe una sesión activa autorizada para {actionDescription}.");
-        }
-
-        User? currentDbUser = users.GetById(session.Usuario.IdUsuario);
-        bool isActiveAdmin = currentDbUser is not null
-                             && currentDbUser.Activo
-                             && currentDbUser.Nivel == UserRoleLevel.Administrador
-                             && session.Usuario.Nivel == UserRoleLevel.Administrador;
-
-        if (!isActiveAdmin)
-        {
-            audit.Log(
-                session.Usuario.AliasUsuario,
-                "Seguridad",
-                "ACCESO_NO_AUTORIZADO",
-                $"Usuario '{session.Usuario.AliasUsuario}' (Perfil {session.Usuario.Nivel}) intentó sin autorización: {actionDescription}.");
-            throw new UnauthorizedAccessException($"Acceso denegado: el módulo Gestión de Usuarios es exclusivo del perfil Administrador ({actionDescription}).");
-        }
-    }
+    private void EnsureAdministrator(UserSession? session, string actionDescription) =>
+        AuthService.EnsureAdministrator(session, users, audit, "Gestión de Usuarios", actionDescription);
 
     private void ResolveAndValidateProfile(User user, int? allowInactiveIfSameAs = null)
     {

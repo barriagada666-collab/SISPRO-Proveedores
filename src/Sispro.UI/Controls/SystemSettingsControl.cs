@@ -15,6 +15,7 @@ public sealed class SystemSettingsControl : UserControl
     private readonly SisproApplicationContext _ctx;
     private readonly UserSession _session;
     private readonly ToolTip _toolTip = new();
+    private bool _configSubscribed;
 
     private readonly TextBox _txtDbPath;
     private readonly TextBox _txtCompany;
@@ -151,7 +152,29 @@ public sealed class SystemSettingsControl : UserControl
         root.Controls.Add(grpDiag, 0, 3);
         Controls.Add(root);
 
+        _ctx.ConfigurationChanged += OnContextConfigurationChanged;
+        _configSubscribed = true;
+
         LoadFromContext();
+    }
+
+    private void OnContextConfigurationChanged(object? sender, bool isTemporary)
+    {
+        if (IsDisposed)
+        {
+            return;
+        }
+
+        void RefreshUi()
+        {
+            if (!IsDisposed)
+            {
+                LoadFromContext();
+            }
+        }
+
+        if (InvokeRequired && IsHandleCreated) BeginInvoke(RefreshUi);
+        else if (!InvokeRequired) RefreshUi();
     }
 
     public void LoadFromContext()
@@ -171,8 +194,7 @@ public sealed class SystemSettingsControl : UserControl
         CompanyRut = _txtRut.Text.Trim(),
         CompanyDepartment = _txtDept.Text.Trim(),
         CompanyAddress = _txtAddress.Text.Trim(),
-        CompanyCity = _ctx.Settings.CompanyCity,
-        LegacyAccessTreePath = _ctx.Settings.LegacyAccessTreePath
+        CompanyCity = _ctx.Settings.CompanyCity
     };
 
     private void RunTest()
@@ -192,7 +214,7 @@ public sealed class SystemSettingsControl : UserControl
         }
         catch (Exception ex)
         {
-            CambiasoTheme.ShowError(this, ex.Message);
+            AppErrorHandler.Handle(this, "Configuración", "Probar configuración", ex);
         }
     }
 
@@ -214,7 +236,7 @@ public sealed class SystemSettingsControl : UserControl
         }
         catch (Exception ex)
         {
-            CambiasoTheme.ShowError(this, ex.Message);
+            AppErrorHandler.Handle(this, "Configuración", "Aplicar configuración temporal", ex);
         }
     }
 
@@ -223,17 +245,9 @@ public sealed class SystemSettingsControl : UserControl
         try
         {
             AppSettings candidate = ReadCandidate();
-            SystemConfigTestResult preCheck = _ctx.SystemConfigService.TestConfiguration(_session, candidate);
-            if (!preCheck.Succeeded)
-            {
-                RenderDiagnostic("VALIDACIÓN PREVIA AL GUARDADO — ERRORES DETECTADOS", preCheck);
-                CambiasoTheme.ShowWarning(this, preCheck.Summary + "\n\n• " + string.Join("\n• ", preCheck.Errors));
-                return;
-            }
-
             if (!CambiasoTheme.Confirm(
                 this,
-                $"¿Confirma guardar definitivamente esta configuración en la base de datos?\n\n" +
+                $"¿Confirma validar y guardar definitivamente esta configuración en la base de datos?\n\n" +
                 $"• Empresa: {candidate.CompanyName}\n" +
                 $"• RUT: {(string.IsNullOrWhiteSpace(candidate.CompanyRut) ? "(vacío)" : candidate.CompanyRut)}\n" +
                 $"• Departamento: {candidate.CompanyDepartment}\n" +
@@ -244,20 +258,20 @@ public sealed class SystemSettingsControl : UserControl
             }
 
             SystemConfigTestResult res = _ctx.SystemConfigService.SaveConfiguration(_session, candidate);
+            if (!res.Succeeded)
+            {
+                RenderDiagnostic("VALIDACIÓN DE GUARDADO — ERRORES DETECTADOS", res);
+                CambiasoTheme.ShowWarning(this, res.Summary + "\n\n• " + string.Join("\n• ", res.Errors));
+                return;
+            }
+
             RenderDiagnostic("GUARDADO PERMANENTE EN BASE DE DATOS", res);
             LoadFromContext();
-            if (res.Succeeded)
-            {
-                CambiasoTheme.ShowInfo(this, res.Summary);
-            }
-            else
-            {
-                CambiasoTheme.ShowWarning(this, res.Summary);
-            }
+            CambiasoTheme.ShowInfo(this, res.Summary);
         }
         catch (Exception ex)
         {
-            CambiasoTheme.ShowError(this, $"No se pudo guardar la configuración: {ex.Message}");
+            AppErrorHandler.Handle(this, "Configuración", "Guardar configuración", ex);
         }
     }
 
@@ -272,7 +286,7 @@ public sealed class SystemSettingsControl : UserControl
         }
         catch (Exception ex)
         {
-            CambiasoTheme.ShowError(this, ex.Message);
+            AppErrorHandler.Handle(this, "Configuración", "Revertir configuración temporal", ex);
         }
     }
 
@@ -290,7 +304,7 @@ public sealed class SystemSettingsControl : UserControl
         {
             _lblStatusBanner.BackColor = CambiasoTheme.SubtleFill;
             _lblStatusBanner.ForeColor = CambiasoTheme.PrimaryDark;
-            _lblStatusBanner.Text = "Configuración sincronizada con la base de datos. Use Probar, Aplicar (temporal) o Guardar (permanente).";
+            _lblStatusBanner.Text = $"Configuración sincronizada ({AppRuntimePaths.ExecutionModeLabel}) · Logs: {AppRuntimePaths.LogsDirectory}";
         }
     }
 
@@ -331,6 +345,16 @@ public sealed class SystemSettingsControl : UserControl
 
     private void BackupDatabase()
     {
+        try
+        {
+            AuthService.EnsureAdministrator(_session, _ctx.Users, _ctx.Audit, "Configuración", "Respaldar base de datos");
+        }
+        catch (Exception ex)
+        {
+            AppErrorHandler.Handle(this, "Configuración", "Respaldar base de datos", ex);
+            return;
+        }
+
         using SaveFileDialog dlg = new()
         {
             Title = "Guardar respaldo de base de datos",
@@ -350,7 +374,7 @@ public sealed class SystemSettingsControl : UserControl
         }
         catch (Exception ex)
         {
-            CambiasoTheme.ShowError(this, $"Error al respaldar la base de datos: {ex.Message}");
+            AppErrorHandler.Handle(this, "Configuración", "Respaldar base de datos", ex);
         }
     }
 
@@ -381,6 +405,12 @@ public sealed class SystemSettingsControl : UserControl
     {
         if (disposing)
         {
+            if (_configSubscribed)
+            {
+                _ctx.ConfigurationChanged -= OnContextConfigurationChanged;
+                _configSubscribed = false;
+            }
+
             _toolTip.Dispose();
         }
 

@@ -311,14 +311,7 @@ public sealed class AppSettings
     public string CompanyDepartment { get; set; } = "DEPARTAMENTO MANTENCIÓN";
     public string CompanyAddress { get; set; } = "Virginia Bravo Letelier N°777, Placilla, Valparaíso";
     public string CompanyCity { get; set; } = "VALPARAÍSO";
-    public string LegacyAccessTreePath { get; set; } = string.Empty;
 }
-
-public sealed record PagedResult<T>(
-    IReadOnlyList<T> Items,
-    int TotalCount,
-    int PageIndex,
-    int PageSize);
 
 public sealed record SignaturePersonOption(
     string Nombre,

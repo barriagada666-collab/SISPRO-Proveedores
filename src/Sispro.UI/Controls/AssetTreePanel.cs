@@ -318,7 +318,7 @@ public sealed class AssetTreePanel : UserControl
                 else _checkedIds.Remove(a.IdActivo);
             }
 
-            if (tn.Nodes.Count > 0 && !(tn.Nodes.Count == 1 && tn.Nodes[0].Name == DummyKey))
+            if (HasExpandedLoadedChildren(tn))
             {
                 SetVisibleCheckedRecursive(tn.Nodes, isChecked);
             }
@@ -409,12 +409,15 @@ public sealed class AssetTreePanel : UserControl
                 }
             }
 
-            if (tn.IsExpanded && tn.Nodes.Count > 0 && !(tn.Nodes.Count == 1 && tn.Nodes[0].Name == DummyKey))
+            if (HasExpandedLoadedChildren(tn))
             {
                 CountVisibleChecks(tn.Nodes, ref visible, ref checkedVis);
             }
         }
     }
+
+    private static bool HasExpandedLoadedChildren(TreeNode tn) =>
+        tn.IsExpanded && tn.Nodes.Count > 0 && !(tn.Nodes.Count == 1 && tn.Nodes[0].Name == DummyKey);
 
     public void ReloadPreservingSelection()
     {
@@ -763,7 +766,7 @@ public sealed class AssetTreePanel : UserControl
 
         if (!string.IsNullOrWhiteSpace(text))
         {
-            Clipboard.SetText(text);
+            AppErrorHandler.TryCopyToClipboard(this, text);
         }
     }
 

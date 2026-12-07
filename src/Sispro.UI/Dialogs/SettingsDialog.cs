@@ -1,7 +1,5 @@
 using System.Drawing;
 using Sispro.Core.Dtos;
-using Sispro.Core.Enums;
-using Sispro.Core.Validation;
 using Sispro.Services;
 using Sispro.UI.Theme;
 
@@ -11,20 +9,30 @@ public sealed class SettingsDialog : Form
 {
     private readonly SisproApplicationContext _ctx;
     private readonly ToolTip _toolTip = new();
+    private readonly bool _isAdmin;
+    private readonly bool _recoveryBrowseAllowed;
     private readonly TextBox _txtDbPath;
     private readonly TextBox _txtCompany;
     private readonly TextBox _txtRut;
     private readonly TextBox _txtDept;
     private readonly TextBox _txtAddress;
 
+    internal Button BtnBrowseDb { get; }
+    internal Button BtnBackup { get; }
+    internal Button BtnImportMdb { get; }
+    internal Button BtnSave { get; }
+    internal TextBox TxtCompany => _txtCompany;
+
     public SettingsDialog(SisproApplicationContext ctx)
     {
         _ctx = ctx;
+        _isAdmin = AuthService.IsAdministrator(_ctx.CurrentSession, _ctx.Users);
+        _recoveryBrowseAllowed = !_isAdmin && !File.Exists(_ctx.Settings.DatabasePath);
 
         Text = "Configuración del Sistema — SISPRO";
         Icon = IconCatalog.GetAppIcon();
-        Size = new Size(640, 420);
-        MinimumSize = new Size(600, 400);
+        Size = new Size(640, 444);
+        MinimumSize = new Size(600, 420);
         StartPosition = FormStartPosition.CenterParent;
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
@@ -43,6 +51,22 @@ public sealed class SettingsDialog : Form
         });
 
         Panel body = new() { Dock = DockStyle.Fill, Padding = new Padding(18) };
+        Label lblAccessNotice = new()
+        {
+            Dock = DockStyle.Top,
+            Height = 28,
+            BackColor = _isAdmin ? CambiasoTheme.SubtleFill : Color.FromArgb(254, 243, 199),
+            ForeColor = _isAdmin ? CambiasoTheme.PrimaryDark : Color.FromArgb(146, 64, 14),
+            Font = CambiasoTheme.SmallFont,
+            TextAlign = ContentAlignment.MiddleLeft,
+            Padding = new Padding(8, 0, 8, 0),
+            Text = _isAdmin
+                ? $"Modo: {AppRuntimePaths.ExecutionModeLabel} · Sesión Administrador activa."
+                : (_recoveryBrowseAllowed
+                    ? "Solo recuperación de ruta BD: seleccione sispro.db existente antes de iniciar sesión."
+                    : "Solo lectura: inicie sesión como Administrador para respaldar o editar la configuración.")
+        };
+
         TableLayoutPanel grid = new()
         {
             Dock = DockStyle.Top,
@@ -55,32 +79,35 @@ public sealed class SettingsDialog : Form
         grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 115));
 
         _txtDbPath = new TextBox { Dock = DockStyle.Fill, Text = _ctx.Settings.DatabasePath, ReadOnly = true };
-        Button btnBrowse = CambiasoTheme.CreateButton("Examinar", AppIcon.Search, ButtonTone.Secondary, _toolTip, "Seleccionar archivo SQLite (.db)", width: 108, height: 28);
-        btnBrowse.Click += (_, _) => BrowseDatabase();
+        BtnBrowseDb = CambiasoTheme.CreateButton("Examinar", AppIcon.Search, ButtonTone.Secondary, _toolTip, "Seleccionar archivo SQLite (.db)", width: 108, height: 28);
+        BtnBrowseDb.Enabled = _isAdmin || _recoveryBrowseAllowed;
+        BtnBrowseDb.Click += (_, _) => BrowseDatabase();
 
-        _txtCompany = new TextBox { Dock = DockStyle.Fill, Text = _ctx.Settings.CompanyName };
-        _txtRut = new TextBox { Dock = DockStyle.Fill, Text = _ctx.Settings.CompanyRut };
-        _txtDept = new TextBox { Dock = DockStyle.Fill, Text = _ctx.Settings.CompanyDepartment };
-        _txtAddress = new TextBox { Dock = DockStyle.Fill, Text = _ctx.Settings.CompanyAddress };
+        _txtCompany = new TextBox { Dock = DockStyle.Fill, Text = _ctx.Settings.CompanyName, ReadOnly = !_isAdmin };
+        _txtRut = new TextBox { Dock = DockStyle.Fill, Text = _ctx.Settings.CompanyRut, ReadOnly = !_isAdmin };
+        _txtDept = new TextBox { Dock = DockStyle.Fill, Text = _ctx.Settings.CompanyDepartment, ReadOnly = !_isAdmin };
+        _txtAddress = new TextBox { Dock = DockStyle.Fill, Text = _ctx.Settings.CompanyAddress, ReadOnly = !_isAdmin };
 
-        AddRow(grid, 0, "Base de Datos:", _txtDbPath, btnBrowse);
+        AddRow(grid, 0, "Base de Datos:", _txtDbPath, BtnBrowseDb);
         AddRow(grid, 1, "Empresa:", _txtCompany, null);
         AddRow(grid, 2, "RUT Empresa:", _txtRut, null);
         AddRow(grid, 3, "Departamento:", _txtDept, null);
         AddRow(grid, 4, "Dirección Planta:", _txtAddress, null);
 
-        Button btnBackup = CambiasoTheme.CreateButton("Respaldar BD", AppIcon.Backup, ButtonTone.Accent, _toolTip, "Crear copia de seguridad consistente de sispro.db", width: 150, height: 34);
-        btnBackup.Location = new Point(18, 215);
-        btnBackup.Click += (_, _) => BackupDatabase();
+        BtnBackup = CambiasoTheme.CreateButton("Respaldar BD", AppIcon.Backup, ButtonTone.Accent, _toolTip, "Crear copia de seguridad consistente de sispro.db (solo Administrador)", width: 150, height: 34);
+        BtnBackup.Location = new Point(18, 240);
+        BtnBackup.Enabled = _isAdmin;
+        BtnBackup.Click += (_, _) => BackupDatabase();
 
-        Button btnImportMdb = CambiasoTheme.CreateButton("Importar MDB", AppIcon.Upload, ButtonTone.Secondary, _toolTip, "Comparar e importar proveedores desde archivo Access (.mdb)", width: 162, height: 34);
-        btnImportMdb.Location = new Point(178, 215);
-        btnImportMdb.Enabled = AuthService.IsAdministrator(_ctx.CurrentSession, _ctx.Users);
-        btnImportMdb.Click += (_, _) => OpenMdbImport();
+        BtnImportMdb = CambiasoTheme.CreateButton("Importar MDB", AppIcon.Upload, ButtonTone.Secondary, _toolTip, "Comparar e importar proveedores desde archivo Access (.mdb)", width: 162, height: 34);
+        BtnImportMdb.Location = new Point(178, 240);
+        BtnImportMdb.Enabled = _isAdmin;
+        BtnImportMdb.Click += (_, _) => OpenMdbImport();
 
+        body.Controls.Add(BtnBackup);
+        body.Controls.Add(BtnImportMdb);
         body.Controls.Add(grid);
-        body.Controls.Add(btnBackup);
-        body.Controls.Add(btnImportMdb);
+        body.Controls.Add(lblAccessNotice);
 
         FlowLayoutPanel footer = new()
         {
@@ -98,12 +125,13 @@ public sealed class SettingsDialog : Form
             Close();
         };
 
-        Button btnSave = CambiasoTheme.CreateButton("Guardar", AppIcon.Save, ButtonTone.Primary, _toolTip, "Guardar configuración", width: 128);
-        btnSave.Click += (_, _) => SaveSettings();
+        BtnSave = CambiasoTheme.CreateButton("Guardar", AppIcon.Save, ButtonTone.Primary, _toolTip, "Guardar configuración", width: 128);
+        BtnSave.Enabled = _isAdmin || _recoveryBrowseAllowed;
+        BtnSave.Click += (_, _) => SaveSettings();
 
         footer.Controls.Add(btnCancel);
-        footer.Controls.Add(btnSave);
-        AcceptButton = btnSave;
+        footer.Controls.Add(BtnSave);
+        AcceptButton = BtnSave.Enabled ? BtnSave : btnCancel;
         CancelButton = btnCancel;
 
         Controls.Add(body);
@@ -145,6 +173,16 @@ public sealed class SettingsDialog : Form
 
     private void BackupDatabase()
     {
+        try
+        {
+            AuthService.EnsureAdministrator(_ctx.CurrentSession, _ctx.Users, _ctx.Audit, "Configuración", "Respaldar base de datos");
+        }
+        catch (Exception ex)
+        {
+            AppErrorHandler.Handle(this, "Configuración", "Respaldar base de datos", ex);
+            return;
+        }
+
         using SaveFileDialog dlg = new()
         {
             Title = "Guardar respaldo de base de datos",
@@ -164,7 +202,7 @@ public sealed class SettingsDialog : Form
         }
         catch (Exception ex)
         {
-            CambiasoTheme.ShowError(this, $"Error al respaldar la base de datos: {ex.Message}");
+            AppErrorHandler.Handle(this, "Configuración", "Respaldar base de datos", ex);
         }
     }
 
@@ -189,44 +227,44 @@ public sealed class SettingsDialog : Form
             return;
         }
 
-        if (string.IsNullOrWhiteSpace(_txtCompany.Text))
-        {
-            CambiasoTheme.ShowWarning(this, "Debe ingresar la razón social o nombre de la empresa.");
-            _txtCompany.Focus();
-            return;
-        }
-
-        string rawRut = _txtRut.Text.Trim();
-        if (!string.IsNullOrEmpty(rawRut) && !RutValidator.IsValid(rawRut))
-        {
-            CambiasoTheme.ShowWarning(this, "El RUT ingresado para la empresa no es válido (verifique dígitos y verificador).");
-            _txtRut.Focus();
-            return;
-        }
-
         try
         {
-            _ctx.Settings.CompanyName = _txtCompany.Text.Trim();
-            _ctx.Settings.CompanyRut = string.IsNullOrEmpty(rawRut) ? string.Empty : RutValidator.Format(rawRut);
-            _ctx.Settings.CompanyDepartment = _txtDept.Text.Trim();
-            _ctx.Settings.CompanyAddress = _txtAddress.Text.Trim();
-
-            bool dbChanged = !string.Equals(_ctx.Settings.DatabasePath, newDbPath, StringComparison.OrdinalIgnoreCase);
-            if (dbChanged)
+            if (!_isAdmin)
             {
-                _ctx.ReloadDatabase(newDbPath);
-            }
-            else
-            {
-                AppSettingsStore.Save(_ctx.Settings);
+                if (!_recoveryBrowseAllowed)
+                {
+                    throw new UnauthorizedAccessException("Acceso denegado: modificar la configuración del sistema requiere una sesión de Administrador.");
+                }
+
+                if (!File.Exists(newDbPath))
+                {
+                    CambiasoTheme.ShowWarning(this, "En modo previo al inicio de sesión solo puede vincular un archivo sispro.db existente.");
+                    return;
+                }
+
+                _ctx.ReloadDatabase(Path.GetFullPath(newDbPath));
+                CambiasoTheme.ShowInfo(this, "Ruta de base de datos vinculada correctamente. Ahora puede iniciar sesión.");
+                DialogResult = DialogResult.OK;
+                Close();
+                return;
             }
 
-            _ctx.Audit.Log(
-                _ctx.CurrentSession?.Usuario.AliasUsuario ?? "SISTEMA",
-                "Configuración",
-                "GUARDAR_CONFIGURACION",
-                $"Configuración actualizada ({_ctx.Settings.CompanyName}, RUT {_ctx.Settings.CompanyRut}).");
-            _ctx.SyncHub.Publish(dbChanged ? DataChangeKind.Audit : DataChangeKind.Catalogs | DataChangeKind.Audit, "GUARDAR_CONFIGURACION");
+            AppSettings candidate = new()
+            {
+                DatabasePath = newDbPath,
+                CompanyName = _txtCompany.Text.Trim(),
+                CompanyRut = _txtRut.Text.Trim(),
+                CompanyDepartment = _txtDept.Text.Trim(),
+                CompanyAddress = _txtAddress.Text.Trim(),
+                CompanyCity = _ctx.Settings.CompanyCity
+            };
+
+            SystemConfigTestResult result = _ctx.SystemConfigService.SaveConfiguration(_ctx.CurrentSession, candidate);
+            if (!result.Succeeded)
+            {
+                CambiasoTheme.ShowWarning(this, result.Summary + "\n\n• " + string.Join("\n• ", result.Errors));
+                return;
+            }
 
             CambiasoTheme.ShowInfo(this, "Configuración guardada correctamente.");
             DialogResult = DialogResult.OK;
@@ -234,7 +272,7 @@ public sealed class SettingsDialog : Form
         }
         catch (Exception ex)
         {
-            CambiasoTheme.ShowError(this, $"No se pudo aplicar la configuración: {ex.Message}");
+            AppErrorHandler.Handle(this, "Configuración", "Guardar configuración", ex);
         }
     }
 

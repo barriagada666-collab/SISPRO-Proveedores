@@ -66,7 +66,7 @@ public sealed class ProviderRepository(SqliteConnectionFactory factory) : IProvi
         cmd.CommandText = """
             SELECT id_prov, nom_prov, dir_prov, fono_prov, fax_prov, mail_prov,
                    contacto_prov, mail_contacto_prov, observaciones, activo
-            FROM Proveedores WHERE LOWER(nom_prov) = LOWER($name) LIMIT 1;
+            FROM Proveedores WHERE nom_prov = $name COLLATE NOCASE LIMIT 1;
             """;
         cmd.Parameters.AddWithValue("$name", name.Trim());
         using SqliteDataReader rdr = cmd.ExecuteReader();
@@ -119,12 +119,15 @@ public sealed class ProviderRepository(SqliteConnectionFactory factory) : IProvi
         int updated = 0;
         using SqliteConnection conn = factory.OpenConnection();
         using SqliteTransaction tx = conn.BeginTransaction();
-        using SqliteCommand cmd = conn.CreateCommand();
-        cmd.Transaction = tx;
-        string inClause = RepositoryHelpers.AddInParameters(cmd, "pid", uniqueIds);
-        cmd.Parameters.AddWithValue("$act", active ? 1 : 0);
-        cmd.CommandText = $"UPDATE Proveedores SET activo = $act WHERE id_prov IN ({inClause});";
-        updated += cmd.ExecuteNonQuery();
+        foreach (int[] slice in RepositoryHelpers.ChunkIds(uniqueIds))
+        {
+            using SqliteCommand cmd = conn.CreateCommand();
+            cmd.Transaction = tx;
+            string inClause = RepositoryHelpers.AddInParameters(cmd, "pid", slice);
+            cmd.Parameters.AddWithValue("$act", active ? 1 : 0);
+            cmd.CommandText = $"UPDATE Proveedores SET activo = $act WHERE id_prov IN ({inClause});";
+            updated += cmd.ExecuteNonQuery();
+        }
         tx.Commit();
         return updated;
     }
@@ -156,35 +159,41 @@ public sealed class ProviderRepository(SqliteConnectionFactory factory) : IProvi
         }
 
         using SqliteConnection conn = factory.OpenConnection();
-        using SqliteCommand cmd = conn.CreateCommand();
-        string inClause = RepositoryHelpers.AddInParameters(cmd, "p", ids);
-        cmd.CommandText = $"""
-            SELECT o.id_ot, o.n_ot, o.fecha_ot, o.estado,
-                   p.nom_prov, COALESCE(s.alias, 'Sin solicitante'), o.ruta_activo
-            FROM OrdenesTrabajo o
-            INNER JOIN Proveedores p ON p.id_prov = o.id_prov
-            LEFT JOIN Solicitantes s ON s.id_sol = o.id_sol
-            WHERE o.id_prov IN ({inClause})
-            ORDER BY o.fecha_ot DESC, o.id_ot DESC;
-            """;
-
         List<RelatedWorkOrderInfo> list = [];
-        using SqliteDataReader rdr = cmd.ExecuteReader();
-        while (rdr.Read())
+        foreach (int[] slice in RepositoryHelpers.ChunkIds(ids))
         {
-            list.Add(new RelatedWorkOrderInfo
+            using SqliteCommand cmd = conn.CreateCommand();
+            string inClause = RepositoryHelpers.AddInParameters(cmd, "p", slice);
+            cmd.CommandText = $"""
+                SELECT o.id_ot, o.n_ot, o.fecha_ot, o.estado,
+                       p.nom_prov, COALESCE(s.alias, 'Sin solicitante'), o.ruta_activo
+                FROM OrdenesTrabajo o
+                INNER JOIN Proveedores p ON p.id_prov = o.id_prov
+                LEFT JOIN Solicitantes s ON s.id_sol = o.id_sol
+                WHERE o.id_prov IN ({inClause})
+                ORDER BY o.fecha_ot DESC, o.id_ot DESC;
+                """;
+
+            using SqliteDataReader rdr = cmd.ExecuteReader();
+            while (rdr.Read())
             {
-                IdOt = rdr.GetInt32(0),
-                NumeroOt = rdr.GetInt32(1),
-                FechaOt = DateTime.TryParseExact(rdr.GetString(2), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime dt) ? dt : DateTime.Today,
-                Estado = (WorkOrderStatus)rdr.GetInt32(3),
-                TipoRelacion = "Proveedor de OT",
-                RegistroAsociado = rdr.GetString(4),
-                InfoAdicional = $"Solicitante: {rdr.GetString(5)} | Activo: {rdr.GetString(6)}"
-            });
+                list.Add(new RelatedWorkOrderInfo
+                {
+                    IdOt = rdr.GetInt32(0),
+                    NumeroOt = rdr.GetInt32(1),
+                    FechaOt = RepositoryHelpers.ParseIsoDate(rdr.GetString(2)),
+                    Estado = (WorkOrderStatus)rdr.GetInt32(3),
+                    TipoRelacion = "Proveedor de OT",
+                    RegistroAsociado = rdr.GetString(4),
+                    InfoAdicional = $"Solicitante: {rdr.GetString(5)} | Activo: {rdr.GetString(6)}"
+                });
+            }
         }
 
-        return list;
+        return list
+            .OrderByDescending(static o => o.FechaOt)
+            .ThenByDescending(static o => o.IdOt)
+            .ToList();
     }
 
     public int ReassignWorkOrders(IReadOnlyCollection<int> sourceProviderIds, int targetProviderId)
@@ -197,14 +206,18 @@ public sealed class ProviderRepository(SqliteConnectionFactory factory) : IProvi
             return 0;
         }
 
+        int affected = 0;
         using SqliteConnection conn = factory.OpenConnection();
         using SqliteTransaction tx = conn.BeginTransaction();
-        using SqliteCommand cmd = conn.CreateCommand();
-        cmd.Transaction = tx;
-        string inClause = RepositoryHelpers.AddInParameters(cmd, "src", srcIds);
-        cmd.Parameters.AddWithValue("$target", targetProviderId);
-        cmd.CommandText = $"UPDATE OrdenesTrabajo SET id_prov = $target WHERE id_prov IN ({inClause});";
-        int affected = cmd.ExecuteNonQuery();
+        foreach (int[] slice in RepositoryHelpers.ChunkIds(srcIds))
+        {
+            using SqliteCommand cmd = conn.CreateCommand();
+            cmd.Transaction = tx;
+            string inClause = RepositoryHelpers.AddInParameters(cmd, "src", slice);
+            cmd.Parameters.AddWithValue("$target", targetProviderId);
+            cmd.CommandText = $"UPDATE OrdenesTrabajo SET id_prov = $target WHERE id_prov IN ({inClause});";
+            affected += cmd.ExecuteNonQuery();
+        }
         tx.Commit();
         return affected;
     }

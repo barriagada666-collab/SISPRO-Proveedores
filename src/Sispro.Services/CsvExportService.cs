@@ -16,17 +16,17 @@ public sealed class CsvExportService
     {
         ArgumentNullException.ThrowIfNull(report);
         ArgumentException.ThrowIfNullOrWhiteSpace(outputPath);
-
-        string? dir = Path.GetDirectoryName(outputPath);
-        if (!string.IsNullOrEmpty(dir))
+        if (report.Columns.Count == 0)
         {
-            Directory.CreateDirectory(dir);
+            throw new InvalidOperationException("Debe seleccionar al menos una columna para generar el reporte CSV.");
         }
+
+        ExportSanitizer.EnsureOutputDirectory(outputPath);
 
         using StreamWriter writer = new(outputPath, append: false, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
 
         // Encabezados
-        writer.WriteLine(string.Join(delimiter, report.Columns.Select(c => EscapeField(c.Header, delimiter))));
+        writer.WriteLine(string.Join(delimiter, report.Columns.Select(c => EscapeField(c.Header, delimiter, ExportColumnKind.Text))));
 
         // Filas preservando el orden y filtros exactos recibidos
         foreach (object?[] row in report.Rows)
@@ -35,7 +35,8 @@ public sealed class CsvExportService
             for (int c = 0; c < report.Columns.Count; c++)
             {
                 object? val = c < row.Length ? row[c] : null;
-                formatted[c] = EscapeField(FormatCellValue(val, report.Columns[c].Kind), delimiter);
+                ExportColumnKind kind = report.Columns[c].Kind;
+                formatted[c] = EscapeField(FormatCellValue(val, kind), delimiter, kind);
             }
 
             writer.WriteLine(string.Join(delimiter, formatted));
@@ -53,17 +54,20 @@ public sealed class CsvExportService
         {
             ExportColumnKind.Date when val is DateTime dt => dt.ToString("dd-MM-yyyy", CultureInfo.InvariantCulture),
             ExportColumnKind.DateTime when val is DateTime dt => dt.ToString("dd-MM-yyyy HH:mm", CultureInfo.InvariantCulture),
-            ExportColumnKind.Currency when val is decimal dec => dec.ToString("0", CultureInfo.InvariantCulture),
-            ExportColumnKind.Currency when val is double dbl => dbl.ToString("0", CultureInfo.InvariantCulture),
+            ExportColumnKind.Currency when ExportSanitizer.TryToDecimal(val, out decimal dec) => dec.ToString("0", CultureInfo.InvariantCulture),
             ExportColumnKind.Decimal when val is IFormattable fmt => fmt.ToString("0.##", ClCulture),
             ExportColumnKind.Integer when val is IFormattable fmt => fmt.ToString("0", CultureInfo.InvariantCulture),
             _ => Convert.ToString(val, ClCulture) ?? string.Empty
         };
     }
 
-    private static string EscapeField(string value, char delimiter)
+    private static string EscapeField(string value, char delimiter, ExportColumnKind kind)
     {
-        string normalized = value.Replace("\r\n", " ").Replace('\r', ' ').Replace('\n', ' ');
+        string sanitized = ExportSanitizer.SanitizeXmlText(value)
+            .Replace("\r\n", " ")
+            .Replace('\r', ' ')
+            .Replace('\n', ' ');
+        string normalized = ExportSanitizer.NeutralizeCsvFormula(sanitized, kind);
         bool needsQuotes = normalized.Contains(delimiter) || normalized.Contains('"') || normalized.Contains(',');
         if (!needsQuotes)
         {

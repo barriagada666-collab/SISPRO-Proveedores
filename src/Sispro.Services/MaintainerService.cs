@@ -150,6 +150,14 @@ public sealed class MaintainerService(
             return id;
         }
 
+        Provider existing = providers.GetById(provider.IdProv)
+            ?? throw new InvalidOperationException("El proveedor seleccionado no existe.");
+        if (!IsAdministrator(session))
+        {
+            // Defensa en profundidad: solo Administrador puede activar/desactivar proveedores existentes
+            provider.Activo = existing.Activo;
+        }
+
         providers.Update(provider);
         audit.Log(session.Usuario.AliasUsuario, "Mantenedores", "MODIFICAR_PROVEEDOR", $"Proveedor '{provider.Nombre}' (ID {provider.IdProv}) actualizado.");
         syncHub?.Publish(Sispro.Core.Enums.DataChangeKind.Catalogs | Sispro.Core.Enums.DataChangeKind.Audit, "MODIFICAR_PROVEEDOR");
@@ -291,7 +299,25 @@ public sealed class MaintainerService(
             return id;
         }
 
+        Requester existing = requesters.GetById(requester.IdSol)
+            ?? throw new InvalidOperationException("El solicitante seleccionado no existe.");
+        if (!IsAdministrator(session))
+        {
+            // Solo Administrador puede activar/desactivar solicitantes o limpiar firmas digitales existentes
+            requester.Activo = existing.Activo;
+            if ((requester.FirmaBytes is null || requester.FirmaBytes.Length == 0) && existing.TieneFirma)
+            {
+                requester.FirmaBytes = existing.FirmaBytes;
+                requester.FirmaNombre = existing.FirmaNombre;
+                requester.FirmaTipo = existing.FirmaTipo;
+                requester.FirmaPreviewPng = existing.FirmaPreviewPng;
+            }
+        }
+
         requesters.Update(requester);
+        sigNote = requester.TieneFirma
+            ? $" (Firma {requester.FirmaTipo}: {requester.FirmaNombre})"
+            : " (Sin firma digital)";
         audit.Log(session.Usuario.AliasUsuario, "Mantenedores", "MODIFICAR_SOLICITANTE", $"Solicitante '{requester.Alias}' actualizado{sigNote}.");
         syncHub?.Publish(Sispro.Core.Enums.DataChangeKind.Catalogs | Sispro.Core.Enums.DataChangeKind.Audit, "MODIFICAR_SOLICITANTE");
         return requester.IdSol;

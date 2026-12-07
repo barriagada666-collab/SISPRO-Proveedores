@@ -66,7 +66,7 @@ public sealed class RequesterRepository(SqliteConnectionFactory factory) : IRequ
         cmd.CommandText = """
             SELECT id_sol, alias, nombre_sol, ape_pat_sol, ape_mat_sol, fono_sol, mail_sol, activo,
                    firma_bytes, COALESCE(firma_nombre, ''), COALESCE(firma_tipo, ''), firma_preview_png
-            FROM Solicitantes WHERE LOWER(alias) = LOWER($alias) LIMIT 1;
+            FROM Solicitantes WHERE alias = $alias COLLATE NOCASE LIMIT 1;
             """;
         cmd.Parameters.AddWithValue("$alias", alias.Trim());
         using SqliteDataReader rdr = cmd.ExecuteReader();
@@ -158,14 +158,18 @@ public sealed class RequesterRepository(SqliteConnectionFactory factory) : IRequ
             return 0;
         }
 
+        int affected = 0;
         using SqliteConnection conn = factory.OpenConnection();
         using SqliteTransaction tx = conn.BeginTransaction();
-        using SqliteCommand cmd = conn.CreateCommand();
-        cmd.Transaction = tx;
-        string inClause = RepositoryHelpers.AddInParameters(cmd, "sid", uniqueIds);
-        cmd.Parameters.AddWithValue("$act", active ? 1 : 0);
-        cmd.CommandText = $"UPDATE Solicitantes SET activo = $act WHERE id_sol IN ({inClause});";
-        int affected = cmd.ExecuteNonQuery();
+        foreach (int[] slice in RepositoryHelpers.ChunkIds(uniqueIds))
+        {
+            using SqliteCommand cmd = conn.CreateCommand();
+            cmd.Transaction = tx;
+            string inClause = RepositoryHelpers.AddInParameters(cmd, "sid", slice);
+            cmd.Parameters.AddWithValue("$act", active ? 1 : 0);
+            cmd.CommandText = $"UPDATE Solicitantes SET activo = $act WHERE id_sol IN ({inClause});";
+            affected += cmd.ExecuteNonQuery();
+        }
         tx.Commit();
         return affected;
     }
@@ -178,13 +182,17 @@ public sealed class RequesterRepository(SqliteConnectionFactory factory) : IRequ
             return 0;
         }
 
+        int affected = 0;
         using SqliteConnection conn = factory.OpenConnection();
         using SqliteTransaction tx = conn.BeginTransaction();
-        using SqliteCommand cmd = conn.CreateCommand();
-        cmd.Transaction = tx;
-        string inClause = RepositoryHelpers.AddInParameters(cmd, "sig", uniqueIds);
-        cmd.CommandText = $"UPDATE Solicitantes SET firma_bytes = NULL, firma_nombre = '', firma_tipo = '', firma_preview_png = NULL WHERE id_sol IN ({inClause});";
-        int affected = cmd.ExecuteNonQuery();
+        foreach (int[] slice in RepositoryHelpers.ChunkIds(uniqueIds))
+        {
+            using SqliteCommand cmd = conn.CreateCommand();
+            cmd.Transaction = tx;
+            string inClause = RepositoryHelpers.AddInParameters(cmd, "sig", slice);
+            cmd.CommandText = $"UPDATE Solicitantes SET firma_bytes = NULL, firma_nombre = '', firma_tipo = '', firma_preview_png = NULL WHERE id_sol IN ({inClause});";
+            affected += cmd.ExecuteNonQuery();
+        }
         tx.Commit();
         return affected;
     }
@@ -231,41 +239,47 @@ public sealed class RequesterRepository(SqliteConnectionFactory factory) : IRequ
         }
 
         using SqliteConnection conn = factory.OpenConnection();
-        using SqliteCommand cmd = conn.CreateCommand();
-        string inClause = RepositoryHelpers.AddInParameters(cmd, "s", ids);
-        cmd.CommandText = $"""
-            SELECT o.id_ot, o.n_ot, o.fecha_ot, o.estado,
-                   COALESCE(s.alias, ''), TRIM(COALESCE(s.nombre_sol, '') || ' ' || COALESCE(s.ape_pat_sol, '')),
-                   p.nom_prov, o.ruta_activo, COALESCE(s.firma_nombre, '')
-            FROM OrdenesTrabajo o
-            INNER JOIN Solicitantes s ON s.id_sol = o.id_sol
-            INNER JOIN Proveedores p ON p.id_prov = o.id_prov
-            WHERE o.id_sol IN ({inClause})
-            ORDER BY o.fecha_ot DESC, o.id_ot DESC;
-            """;
-
         List<RelatedWorkOrderInfo> list = [];
-        using SqliteDataReader rdr = cmd.ExecuteReader();
-        while (rdr.Read())
+        foreach (int[] slice in RepositoryHelpers.ChunkIds(ids))
         {
-            string alias = rdr.GetString(4);
-            string fullName = rdr.GetString(5).Trim();
-            string regLabel = string.IsNullOrWhiteSpace(fullName) ? alias : $"{fullName} ({alias})";
-            string sigName = rdr.GetString(8);
-            string sigSuffix = string.IsNullOrWhiteSpace(sigName) ? string.Empty : $" | Firma: {sigName}";
-            list.Add(new RelatedWorkOrderInfo
+            using SqliteCommand cmd = conn.CreateCommand();
+            string inClause = RepositoryHelpers.AddInParameters(cmd, "s", slice);
+            cmd.CommandText = $"""
+                SELECT o.id_ot, o.n_ot, o.fecha_ot, o.estado,
+                       COALESCE(s.alias, ''), TRIM(COALESCE(s.nombre_sol, '') || ' ' || COALESCE(s.ape_pat_sol, '')),
+                       p.nom_prov, o.ruta_activo, COALESCE(s.firma_nombre, '')
+                FROM OrdenesTrabajo o
+                INNER JOIN Solicitantes s ON s.id_sol = o.id_sol
+                INNER JOIN Proveedores p ON p.id_prov = o.id_prov
+                WHERE o.id_sol IN ({inClause})
+                ORDER BY o.fecha_ot DESC, o.id_ot DESC;
+                """;
+
+            using SqliteDataReader rdr = cmd.ExecuteReader();
+            while (rdr.Read())
             {
-                IdOt = rdr.GetInt32(0),
-                NumeroOt = rdr.GetInt32(1),
-                FechaOt = DateTime.TryParseExact(rdr.GetString(2), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime dt) ? dt : DateTime.Today,
-                Estado = (WorkOrderStatus)rdr.GetInt32(3),
-                TipoRelacion = relationLabel,
-                RegistroAsociado = regLabel,
-                InfoAdicional = $"Proveedor: {rdr.GetString(6)} | Activo: {rdr.GetString(7)}{sigSuffix}"
-            });
+                string alias = rdr.GetString(4);
+                string fullName = rdr.GetString(5).Trim();
+                string regLabel = string.IsNullOrWhiteSpace(fullName) ? alias : $"{fullName} ({alias})";
+                string sigName = rdr.GetString(8);
+                string sigSuffix = string.IsNullOrWhiteSpace(sigName) ? string.Empty : $" | Firma: {sigName}";
+                list.Add(new RelatedWorkOrderInfo
+                {
+                    IdOt = rdr.GetInt32(0),
+                    NumeroOt = rdr.GetInt32(1),
+                    FechaOt = RepositoryHelpers.ParseIsoDate(rdr.GetString(2)),
+                    Estado = (WorkOrderStatus)rdr.GetInt32(3),
+                    TipoRelacion = relationLabel,
+                    RegistroAsociado = regLabel,
+                    InfoAdicional = $"Proveedor: {rdr.GetString(6)} | Activo: {rdr.GetString(7)}{sigSuffix}"
+                });
+            }
         }
 
-        return list;
+        return list
+            .OrderByDescending(static o => o.FechaOt)
+            .ThenByDescending(static o => o.IdOt)
+            .ToList();
     }
 
     public int ReassignWorkOrders(IReadOnlyCollection<int> sourceRequesterIds, int targetRequesterId)
@@ -278,14 +292,18 @@ public sealed class RequesterRepository(SqliteConnectionFactory factory) : IRequ
             return 0;
         }
 
+        int affected = 0;
         using SqliteConnection conn = factory.OpenConnection();
         using SqliteTransaction tx = conn.BeginTransaction();
-        using SqliteCommand cmd = conn.CreateCommand();
-        cmd.Transaction = tx;
-        string inClause = RepositoryHelpers.AddInParameters(cmd, "src", srcIds);
-        cmd.Parameters.AddWithValue("$target", targetRequesterId);
-        cmd.CommandText = $"UPDATE OrdenesTrabajo SET id_sol = $target WHERE id_sol IN ({inClause});";
-        int affected = cmd.ExecuteNonQuery();
+        foreach (int[] slice in RepositoryHelpers.ChunkIds(srcIds))
+        {
+            using SqliteCommand cmd = conn.CreateCommand();
+            cmd.Transaction = tx;
+            string inClause = RepositoryHelpers.AddInParameters(cmd, "src", slice);
+            cmd.Parameters.AddWithValue("$target", targetRequesterId);
+            cmd.CommandText = $"UPDATE OrdenesTrabajo SET id_sol = $target WHERE id_sol IN ({inClause});";
+            affected += cmd.ExecuteNonQuery();
+        }
         tx.Commit();
         return affected;
     }

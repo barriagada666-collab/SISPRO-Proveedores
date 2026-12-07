@@ -95,7 +95,6 @@ public sealed class WorkOrdersForm : UserControl
     private readonly Button _btnExportSearch;
     private readonly DataGridView _gridSearchResults;
     private readonly GridPagerBar _searchPager;
-    private readonly ProgressBar _exportProgress;
     private readonly Label _lblSearchSummary;
     private readonly GridCheckboxSelectionController<WorkOrderSearchRow> _searchSelection;
     private readonly GridExportColumnHeaderController _searchExportColumns;
@@ -576,7 +575,6 @@ public sealed class WorkOrdersForm : UserControl
         _searchPager = new GridPagerBar(100);
         _searchPager.PageChanged += (_, _) => RenderSearchResultsPage();
 
-        _exportProgress = new ProgressBar { Width = 220, Height = 20, Visible = false, Minimum = 0, Maximum = 100 };
         _lblSearchSummary = new Label { AutoSize = true, Font = CambiasoTheme.SmallFont, ForeColor = CambiasoTheme.TextMuted, Text = "Use los filtros y presione Buscar." };
 
         BuildSearchTabLayout();
@@ -938,7 +936,7 @@ public sealed class WorkOrdersForm : UserControl
         grpResults.Controls.Add(resultsTbl);
 
         FlowLayoutPanel footer = new() { Dock = DockStyle.Fill, Padding = new Padding(2, 8, 2, 4) };
-        footer.Controls.AddRange([_btnExportSearch, _btnClearSearch, _exportProgress, _lblSearchSummary]);
+        footer.Controls.AddRange([_btnExportSearch, _btnClearSearch, _lblSearchSummary]);
 
         layout.Controls.Add(grpFilters, 0, 0);
         layout.Controls.Add(grpResults, 0, 1);
@@ -1587,9 +1585,11 @@ public sealed class WorkOrdersForm : UserControl
         }
         catch (Exception ex)
         {
+            AppErrorHandler.HandleSilent("Búsqueda de OT", "Ejecutar búsqueda de órdenes de trabajo", ex);
+            _lblSearchSummary.Text = "No se pudo actualizar el listado. Verifique la conexión con la base de datos.";
             if (showEmptyMessage)
             {
-                CambiasoTheme.ShowWarning(this, ex.Message);
+                AppErrorHandler.Handle(this, "Búsqueda de OT", "Buscar órdenes de trabajo", ex);
             }
         }
         finally
@@ -2003,15 +2003,15 @@ public sealed class WorkOrdersForm : UserControl
 
         if (!string.IsNullOrWhiteSpace(previousName))
         {
-            SelectSignerInCombo(combo, previousName);
+            _ = SelectSignerInCombo(combo, previousName);
         }
     }
 
-    private static void SelectSignerInCombo(ComboBox combo, string? fullName)
+    private static bool SelectSignerInCombo(ComboBox combo, string? fullName)
     {
         if (combo.DataSource is not IList<SignaturePersonOption> list || list.Count == 0)
         {
-            return;
+            return false;
         }
 
         if (!string.IsNullOrWhiteSpace(fullName))
@@ -2042,7 +2042,7 @@ public sealed class WorkOrdersForm : UserControl
             if (idx >= 0)
             {
                 combo.SelectedIndex = idx;
-                return;
+                return false;
             }
 
             List<SignaturePersonOption> extended = [.. list, new SignaturePersonOption(target, target, "Histórico")];
@@ -2051,10 +2051,11 @@ public sealed class WorkOrdersForm : UserControl
             combo.ValueMember = nameof(SignaturePersonOption.Nombre);
             combo.DataSource = extended;
             combo.SelectedIndex = extended.Count - 1;
-            return;
+            return true;
         }
 
         combo.SelectedIndex = 0;
+        return false;
     }
 
     private static string GetSignerName(ComboBox combo) =>
@@ -2062,22 +2063,22 @@ public sealed class WorkOrdersForm : UserControl
 
     private void ApplyDefaultSignersForDraft()
     {
-        SelectSignerInCombo(CmbEntrySigJefatura, "Juan Ramos");
+        _ = SelectSignerInCombo(CmbEntrySigJefatura, "Juan Ramos");
         Requester? entryReq = _cmbRequesterEntry.SelectedItem as Requester;
         string tecName = entryReq is not null && !string.IsNullOrWhiteSpace(entryReq.NombreCompleto)
             ? entryReq.NombreCompleto
             : "Técnico";
-        SelectSignerInCombo(CmbEntrySigTecnico, entryReq is not null ? tecName : null);
-        SelectSignerInCombo(CmbEntrySigSupervisor, "Marcelo Silva");
+        _ = SelectSignerInCombo(CmbEntrySigTecnico, entryReq is not null ? tecName : null);
+        _ = SelectSignerInCombo(CmbEntrySigSupervisor, "Marcelo Silva");
     }
 
     private void SelectOrderSignersInEntryCombos(WorkOrder order)
     {
-        SelectSignerInCombo(CmbEntrySigJefatura,
+        _entryCatalogHasHistorical |= SelectSignerInCombo(CmbEntrySigJefatura,
             string.IsNullOrWhiteSpace(order.FirmaJefaturaNombre) ? "Juan Ramos" : order.FirmaJefaturaNombre);
-        SelectSignerInCombo(CmbEntrySigTecnico,
+        _entryCatalogHasHistorical |= SelectSignerInCombo(CmbEntrySigTecnico,
             !string.IsNullOrWhiteSpace(order.FirmaTecnicoNombre) ? order.FirmaTecnicoNombre : order.SolicitanteDisplayNombre);
-        SelectSignerInCombo(CmbEntrySigSupervisor,
+        _entryCatalogHasHistorical |= SelectSignerInCombo(CmbEntrySigSupervisor,
             string.IsNullOrWhiteSpace(order.FirmaSupervisorNombre) ? "Marcelo Silva" : order.FirmaSupervisorNombre);
     }
 

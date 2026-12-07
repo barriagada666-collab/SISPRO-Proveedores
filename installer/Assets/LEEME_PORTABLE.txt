@@ -1,0 +1,32 @@
+SISPRO v4.7.0 — EDICIÓN PORTABLE ZERO DEPENDENCIAS (.NET 10 Windows x64)
+================================================================================
+
+Esta carpeta contiene la edición Portable totalmente autocontenida de SISPRO
+para Windows de 64 bits (Windows 10 19041+ / Windows 11 x64).
+
+1. REQUISITOS PREVIOS: NINGUNO
+   - No requiere instalar .NET Desktop Runtime, Microsoft Office, Adobe Reader,
+     Access Database Engine ni Visual C++ Redistributable.
+   - No requiere permisos de Administrador para ejecutarse ni realiza escritura
+     en el Registro de Windows ni en %LocalAppData%\Cambiaso\SISPRO.
+
+2. CÓMO FUNCIONA EL MODO PORTABLE
+   - El archivo marcador "portable.mode" ubicado junto a SISPRO.exe activa
+     automáticamente el modo portable (también puede usar "--portable" o la
+     variable de entorno SISPRO_PORTABLE=1).
+   - Todos los archivos operativos se mantienen estrictamente dentro de esta
+     carpeta portable:
+       * Data\sispro.db      -> Base de datos SQLite local (modo WAL)
+       * Data\settings.json  -> Parámetros locales (ruta, empresa, ciudad)
+       * Logs\               -> Bitácora diaria sispro_YYYY-MM-DD.log (14 días)
+       * Temp\               -> Archivos temporales de sesión
+
+3. USO RECOMENDADO
+   - Descomprima el ZIP completo en una carpeta con permisos de escritura
+     (por ejemplo C:\temp\SISPRO_Portable\ o una unidad USB).
+   - Ejecute SISPRO.exe directamente desde la carpeta descomprimida.
+   - Antes de trasladar o respaldar la carpeta, cierre SISPRO para consolidar
+     limpiamente la base de datos.
+
+Cambiaso Hnos S.A.C. — Departamento Mantención
+Virginia Bravo Letelier N°777, Placilla, Valparaíso, Chile

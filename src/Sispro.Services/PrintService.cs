@@ -87,7 +87,7 @@ public sealed class PrintService(AppSettings settings)
             g.DrawString($"RUT: {settings.CompanyRut}  ·  {settings.CompanyDepartment}", smallFont, Brushes.Black,
                 new RectangleF(headerBox.X + 2, headerBox.Y + 3, headerBox.Width - 4, 17), center);
             g.FillRectangle(oliveBrush, headerBox.X + 1, headerBox.Y + 21, headerBox.Width - 2, 20);
-            g.DrawString("ORDEN DE TRABAJO EXTERNA", subtitleFont, Brushes.White,
+            g.DrawString(ExportSanitizer.GetWorkOrderDocumentTitle(order), subtitleFont, Brushes.White,
                 new RectangleF(headerBox.X + 2, headerBox.Y + 21, headerBox.Width - 4, 20), center);
             g.FillRectangle(goldBrush, headerBox.X + 1, headerBox.Y + 41, headerBox.Width - 2, 35);
             g.DrawString($"OT N° {order.NumeroOt:D6}", otBigFont, navyBrush,
@@ -324,7 +324,7 @@ public sealed class PrintService(AppSettings settings)
                 g.DrawString(u.CodigoId.ToString(), regularFont, Brushes.Black, bounds.Left + 4, y + 2);
                 g.DrawString(u.AliasUsuario, regularFont, Brushes.Black, bounds.Left + 38, y + 2);
                 g.DrawString(u.NombreCompleto, regularFont, Brushes.Black, new RectangleF(bounds.Left + 130, y + 2, 166, 18));
-                g.DrawString(u.Nivel.ToString(), regularFont, Brushes.Black, bounds.Left + 300, y + 2);
+                g.DrawString(u.PerfilDisplay, regularFont, Brushes.Black, bounds.Left + 300, y + 2);
                 g.DrawString(string.IsNullOrWhiteSpace(u.NombreGrupo) ? "Sin grupo" : u.NombreGrupo, regularFont, Brushes.Black, new RectangleF(bounds.Left + 388, y + 2, 94, 18));
                 g.DrawString(u.Activo ? "Activo" : "Inactivo", regularFont, u.Activo ? Brushes.DarkGreen : Brushes.Firebrick, bounds.Left + 485, y + 2);
                 g.DrawString(u.MailUsuario, regularFont, Brushes.Black, new RectangleF(bounds.Left + 545, y + 2, Math.Max(80, bounds.Right - (bounds.Left + 545)), 18));

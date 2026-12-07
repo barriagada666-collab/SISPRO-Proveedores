@@ -1,36 +1,32 @@
-﻿INFORMACIÓN DE LA VERSIÓN — SISPRO v4.6.3 (.NET 10)
+﻿INFORMACIÓN DE LA VERSIÓN — SISPRO v4.7.0 (.NET 10)
 ================================================================================
 
-NOVEDADES Y CAPACIDADES INCLUIDAS EN ESTA VERSIÓN (25-11-2026)
+RESUMEN DEL PAQUETE Y MEJORAS PRINCIPALES (03-12-2026)
 --------------------------------------------------------------------------------
-• Selección dinámica de campos a exportar en Búsqueda de OT:
-  - Checkboxes modernos directamente sobre los encabezados de columna de la
-    tabla (N° OT, Fecha, Proveedor, Solicitante, Cant., Detalle, Obs.,
-    Valor Neto, Estado y Firmas) para elegir con un clic qué columnas se
-    incluyen al exportar, sin alterar el ordenamiento al hacer clic en el título.
-  - Botón rápido "Campos (N/10)" con perfiles predefinidos ("Marcar todas",
-    "Solo campos esenciales") y campos opcionales adicionales (Tipo OT y
-    Ruta de Activo).
-  - Aplicado a "Exportar seleccionadas" y "Exportar Lista" en Excel (.xlsx),
-    PDF (.pdf), Word (.docx) y CSV (.csv).
-• Ajuste automático completo de celdas y texto sin recortes ("...") al exportar:
-  - PDF corporativo con ajuste multilínea inteligente por ancho proporcional,
-    altura de fila dinámica, encabezados completos y paginación multipágina.
-  - Excel (.xlsx) con ajuste de texto (WrapText) y altura de filas calculada
-    automáticamente para visualizar detalles y observaciones completas.
-  - Word (.docx) con tabla de anchos proporcionales fijos y párrafos completos.
-• Importación Microsoft Access (.mdb) avanzada:
-  - Modo incremental, modo "Reescribir todo desde cero al importar" (atómico
-    con respaldo previo automático) y acción "Limpiar sispro.db".
-• Gestión completa de 6 estados de OT (Abierta, En Curso, Modificada, Terminada,
-  Cerrada, Anulada) en ingreso, edición y clic derecho individual o masivo.
-• Menú Mantenedores centralizado (Proveedores, Solicitantes, Firmas Digitales,
-  Árbol de Activos 10 niveles, Editor de Árbol, Configuración del sistema y Mi Clave)
-  y barra superior simplificada (Cambiar usuario, Acerca de, Cerrar sesión).
+• Empaquetado Zero Dependencias (.NET 10 Windows x64):
+  - Instalación autónoma predeterminada en C:\temp\ con verificación previa de
+    creación de carpeta y permisos de escritura.
+  - Disponible también en edición Portable (ZIP) autocontenida con detección
+    mediante archivo marcador portable.mode (sin escribir fuera de su carpeta).
+  - Bitácora diagnóstica diaria en Logs\sispro_YYYY-MM-DD.log con rotación
+    automática de 14 días y redacción automática de credenciales y tokens.
 
-REQUISITOS DEL SISTEMA Y ACTUALIZACIÓN SEGURA
+• Capacidades operativas y seguridad:
+  - Selección dinámica de columnas a exportar en Búsqueda de OT directamente desde
+    los encabezados de columna y botón "Campos (N/10)".
+  - Exportación corporativa a Excel (.xlsx), PDF (.pdf), Word (.docx) y CSV
+    (.csv) con ajuste automático completo de textos sin truncamientos,
+    fórmulas seguras en CSV y paginación multipágina.
+  - Gestión completa de OTs externas e internas, 6 estados configurables,
+    visibilidad condicional de Valor Neto, mantenedores centralizados, árbol de
+    activos de hasta 10 niveles e importación transaccional Access (.mdb).
+  - Control de acceso por roles (RBAC), cifrado PBKDF2-SHA256 y protección de
+    acciones administrativas sensibles en configuración, mantenedores y usuarios.
+
+REQUISITOS Y ACTUALIZACIÓN SEGURA
 --------------------------------------------------------------------------------
 • Sistema operativo: Windows 10 (19041+) o Windows 11 de 64 bits (x64).
-• Paquete autocontenido (.NET 10): no requiere descargas adicionales.
-• Actualizaciones seguras: si ya posee una versión anterior instalada, su base
-  de datos sispro.db y toda su información histórica se mantendrán intactas.
+• Sin requisitos previos: no requiere instalar .NET Runtime, VC++ Redistributable
+  ni librerías externas.
+• Actualización segura: la base de datos histórica Data\sispro.db y toda su
+  información operativa se preservan intactas al actualizar o desinstalar.

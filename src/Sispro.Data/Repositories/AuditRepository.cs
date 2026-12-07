@@ -96,6 +96,11 @@ public sealed class AuditRepository(SqliteConnectionFactory factory) : IAuditRep
     public DashboardMetrics GetDashboardMetrics()
     {
         using SqliteConnection conn = factory.OpenConnection();
+        return ReadDashboardMetrics(conn);
+    }
+
+    internal static DashboardMetrics ReadDashboardMetrics(SqliteConnection conn)
+    {
         using SqliteCommand cmd = conn.CreateCommand();
         cmd.CommandText = """
             SELECT

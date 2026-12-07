@@ -1,13 +1,14 @@
-# Manual Funcional de Usuario — SISPRO v4.5.0
+# Manual Funcional de Usuario — SISPRO v4.7.0
 
-## 1. Acceso al Sistema
+## 1. Modos de Ejecución y Acceso al Sistema
 
-1. Ejecute **SISPRO** desde el Menú Inicio o el acceso directo del escritorio.
-2. Ingrese su **Usuario (Alias)** y **Contraseña**.
-   - El sistema valida credenciales contra `sispro.db` mediante `PBKDF2-HMAC-SHA256`.
-   - Si la cuenta requiere cambio obligatorio en el primer ingreso (`debe_cambiar_clave = 1`), se mostrará automáticamente la ventana de cambio de contraseña.
-   - Tras **5 intentos fallidos consecutivos**, la cuenta se bloquea preventivamente durante 30 segundos.
-3. Para cambiar la ruta de base de datos antes de ingresar, utilice el botón **Config.**.
+- **Edición Instalada (ruta predeterminada `C:\temp\`):** Ejecute **SISPRO** desde el Menú Inicio o acceso directo. Los datos se alojan por defecto en `%LOCALAPPDATA%\Cambiaso\SISPRO\sispro.db` (modificable en Configuración).
+- **Edición Portable (`portable.mode`):** Descomprima el ZIP oficial y ejecute `SISPRO.exe`. Todos los datos (`Data\sispro.db`), configuración (`Data\settings.json`), logs (`Logs\`) y temporales (`Temp\`) se guardan dentro de la carpeta portable sin requerir instalación ni permisos de administrador.
+- **Inicio de Sesión:**
+  1. Ingrese su **Usuario (Alias)** y **Contraseña** (`PBKDF2-HMAC-SHA256`).
+  2. Si la cuenta requiere cambio obligatorio en el primer ingreso (`debe_cambiar_clave = 1`), se abrirá automáticamente la ventana de cambio de contraseña.
+  3. Tras **5 intentos fallidos consecutivos**, el sistema aplica un bloqueo temporal de 30 segundos.
+  4. El botón **Config.** antes de ingresar permite consultar los parámetros activos; cambios administrativos de BD o respaldo requieren perfil **Administrador** autenticado (salvo modo de recuperación cuando el archivo `.db` no existe).
 
 ---
 
@@ -15,8 +16,8 @@
 
 - **Banner Hero Principal**: acceso directo al botón dorado **Nueva OT Externa**, **Buscar OTs** y **Actualizar Panel**.
 - **KPIs Interactivos (5 tarjetas clicables)**: **OTs Externas**, **Proveedores**, **Activos Reales**, **OTs Año 2026** y **Solicitantes / Firmas**.
-- **Gráficas vectoriales en vivo**: Evolución Anual de OTs, Distribución por Planta y Top 6 Proveedores.
-- **Tabla reciente**: muestra **Valor Neto** y **Firmas**; doble clic edita la orden y **clic derecho → Visualizar OT (Vista Previa)** abre el documento oficial al instante.
+- **Gráficas vectoriales en vivo**: Evolución Anual de OTs, Distribución por Planta y Top 6 Proveedores con formato numérico chileno (`es-CL`).
+- **Tabla reciente**: muestra **Valor Neto** y **Firmas**; doble clic edita la orden y **clic derecho → Visualizar OT (Vista Previa)** o **Cambiar estado** actúa al instante según permisos RBAC.
 
 ---
 
@@ -24,58 +25,32 @@
 
 ### 3.1 Ingreso / Edición de OT
 1. Presione **Siguiente N°** o ingrese un correlativo manual.
-2. Seleccione **Fecha**, **Proveedor**, **Solicitado por** y el nodo destino en el **Árbol de Activos (10 niveles)**.
-3. Agregue uno o más ítems (Cantidad y Descripción), complete opcionalmente **Observación** y **Valor Neto ($)**.
-4. En **Firmas al Pie**, marque las casillas deseadas (**Jefatura**, **Técnico**, **Supervisor**) y seleccione los firmantes desde la lista combinada de **Personal y Usuarios**.
-5. Utilice **Guardar OT**, **Guardar y Exportar** (siempre habilitado para nuevas OTs o modificaciones) o **Vista Previa** directamente desde la ficha.
+2. Seleccione tipo (**Externa** o **Interna**), **Fecha**, **Proveedor**, **Solicitado por**, **Estado** (`Abierta`, `En Curso`, `Modificada`, `Terminada`, `Cerrada`, `Anulada`) y el nodo destino en el **Árbol de Activos (10 niveles)**.
+3. Agregue uno o más ítems (Cantidad y Descripción), complete opcionalmente **Observación**, **Valor Neto ($)** y marque o desmarque **Mostrar valor neto en OT externa**.
+4. En **Firmas al Pie**, marque las casillas deseadas (**Jefatura**, **Técnico**, **Supervisor**) y seleccione los firmantes.
+5. Presione **Guardar OT**, **Guardar y Exportar** o **Vista Previa** directa desde la ficha. Al presionar **Limpiar**, el catálogo restaura automáticamente proveedores, solicitantes o firmantes históricos temporales.
 
-### 3.2 Búsqueda de OT y Exportación Masiva Exclusiva
-- Filtre por rango de fechas, proveedor, solicitante, texto/N° OT o rama del árbol.
-- Marque filas mediante checkboxes o **Seleccionar todos (página visible)**; la selección persiste entre ordenamientos y páginas.
-- Presione **Exportar seleccionadas** para generar exclusivamente las OTs marcadas en **Excel (`.xlsx`)**, **CSV (`.csv`)** o **PDF (`.pdf`)**.
-- Con **clic derecho** sobre cualquier fila puede ejecutar **Visualizar OT (Vista Previa)**, editar, imprimir o eliminar.
-
-### 3.3 Generar / Imprimir OT
-- Cargue una OT por número, ajuste las firmas al pie y genere documentos oficiales en **Excel**, **PDF**, **Word**, **CSV**, **Vista Previa** o **Imprimir**.
+### 3.2 Búsqueda de OT, Selección Dinámica de Columnas y Exportación Multiformato
+- Filtre por período, rango de fechas, proveedor, solicitante, estado, palabra clave/N° OT o rama del árbol.
+- Marque o desmarque directamente las casillas sobre los **encabezados de columna** (o desde el botón rápido **`Campos (N/10)`**) para seleccionar exactamente qué campos incluir al exportar (`N° OT`, `Fecha`, `Proveedor`, `Solicitante`, `Cant.`, `Detalle`, `Obs.`, `Valor Neto`, `Estado`, `Firmas`, más los opcionales `Tipo OT` y `Ruta de Activo`), sin interferir con el ordenamiento por título.
+- Seleccione una o múltiples OTs mediante las casillas de la izquierda y exporte mediante **Exportar seleccionadas** o **Exportar Lista** en **Excel (`.xlsx`)**, **PDF (`.pdf`)**, **Word (`.docx`)** o **CSV (`.csv`)** con ajuste completo multilínea de textos.
+- Con **clic derecho** sobre filas seleccionadas puede cambiar estado (individual o masivo), abrir Vista Previa, editar o eliminar.
 
 ---
 
-## 4. Módulo Mantenedores (`M2`) e Importación desde Access (`.mdb`)
+## 4. Módulo Mantenedores (`M2`), Configuración e Importación `.mdb`
 
-Los 4 mantenedores (**Proveedores**, **Solicitantes**, **Firmas**, **Árbol de Activos**) incluyen selección múltiple por checkboxes, consulta de OTs relacionadas (`MaintainerDependenciesDialog`), reasignación sin pérdida de historial y exportación multiformato.
+Los mantenedores centralizan **Proveedores**, **Solicitantes**, **Firmas**, **Árbol de Activos**, **Editor de Árbol** (Administrador), **Configuración** (Administrador) y **Mi Clave** (todos los usuarios; admite guardar presionando `Enter`).
 
-### 4.1 Importar y Actualizar Base de Datos desde Microsoft Access (`.mdb`) (Exclusivo Administrador)
-Accesible desde **Mantenedores → Proveedores → `Importar MDB`** o desde **Configuración → `Importar MDB`**:
-1. Presione **Examinar...** para seleccionar un archivo `.mdb` / `.accdb` (si existe `OT_PROV.mdb` en el Escritorio, se sugiere automáticamente).
-2. Presione **Analizar MDB**. Sin modificar aún su base de datos, el sistema calcula y exhibe:
-   - **5 tarjetas KPI**: **Proveedores en MDB** (vs BD actual), **Nuevos a Agregar**, **A Actualizar**, **Sin Cambios** y **OTs / Solicitantes nuevos detectados**.
-   - **Grilla comparativa**: detalla cada proveedor, los campos con cambio (`Dirección`, `Teléfono`, `Fax`, `Correo`) y la vista **Actual → Nuevo**, filtrable por estado o búsqueda libre.
-3. Configure las opciones deseadas:
-   - *Agregar proveedores nuevos* (activado por defecto).
-   - *Actualizar datos de existentes* (activado por defecto; preserva campos propios de SISPRO como Contacto, Observaciones y estado Activo).
-   - *Sobrescribir con vacíos del MDB* (desactivado por defecto para no borrar información enriquecida en SISPRO).
-   - *Sincronizar solicitantes* (conserva firmas digitales existentes).
-   - *Importar también OTs nuevas detectadas* (opcional; agrega OTs ausentes en `sispro.db` junto con sus ítems de detalle y ruta de activo).
-   - *Respaldar sispro.db antes de aplicar* (activado por defecto; crea copia en `backups/sispro_pre_mdb_*.db`).
-4. Presione **Actualizar BD desde MDB** y confirme. Al finalizar se informa el conteo exacto aplicado, la ruta del respaldo y se actualizan automáticamente todos los catálogos abiertos.
+### 4.1 Importar y Actualizar desde Microsoft Access (`.mdb`) (Exclusivo Administrador)
+Accesible desde **Mantenedores → Proveedores → `Importar MDB`** o **Configuración → `Importar MDB`**:
+1. Seleccione un archivo `.mdb` / `.accdb` y presione **Analizar MDB** para inspeccionar KPIs y diferencias sin modificar la base.
+2. Elija actualización incremental, **Reescribir todo desde cero** o **Limpiar `sispro.db`** (conservando Usuarios, Perfiles, Grupos, Activos, Configuración y Auditoría), manteniendo activado el respaldo automático previo en caliente.
 
 ---
 
-## 5. Editor de Árbol de Activos (Exclusivo Administrador)
+## 5. Editor de Árbol de Activos, Usuarios, Auditoría y Soporte Diagnóstico
 
-- Gestión completa de hasta **10 niveles** jerárquicos con menú contextual de clic derecho, prevención de ciclos, desactivación en cascada, **Normalizar Niveles** y **Exportar Rama** (`.xlsx`, `.pdf`, `.docx`, `.csv`).
-
----
-
-## 6. Usuarios, Solicitantes y Perfiles (Exclusivo Administrador)
-
-- **Usuarios y Grupos**: CRUD completo, integración directa de `Solicitante OT` + Firma Digital (`PNG`/`JPG`/`PDF`), gestión de grupos Drag & Drop y operaciones por lotes (`Activar`, `Desactivar`, `Eliminar` lógico, `Mover`, `Cambiar Perfil`).
-- **Solicitados Por y Firmas Digitales**: administración centralizada de solicitantes y firmas rasterizadas (incluyendo página 1 de archivos PDF).
-- **Perfiles de Usuarios**: CRUD de perfiles personalizados (`ID >= 5`) con permisos predeterminados, protegiendo los 4 perfiles base del sistema y cualquier perfil con usuarios asignados.
-
----
-
-## 7. Auditoría y Configuración
-
-- **Auditoría**: registro cronológico descendente con búsqueda por texto, rango de fechas y módulo (`Usuarios`, `Perfiles`, `Grupos`, `Seguridad`, `Órdenes de Trabajo`, `Mantenedores`, `Importación MDB`, `Árbol de Activos`, `Configuración`), exportable en 4 formatos.
-- **Configuración**: cambio de ruta de `sispro.db` (local o red compartida), respaldo en caliente (**Respaldar BD**), **Importar MDB** y datos corporativos de cabecera.
+- **Editor de Árbol de Activos (Administrador):** gestión jerárquica de hasta **10 niveles**, prevención de ciclos, desactivación en cascada, **Normalizar Niveles** y **Exportar Rama** en los 4 formatos.
+- **Usuarios, Perfiles y Grupos (Administrador):** CRUD completo de usuarios, integración directa de `Solicitante OT` + Firma Digital (`PNG`/`JPG`/`PDF`), gestión Drag & Drop de grupos, acciones masivas seguras y perfiles personalizados (`ID >= 5`).
+- **Auditoría, Logs y Acerca de:** consulta filtrable por texto, rango de fechas y módulo; registro automático en `Logs\sispro_YYYY-MM-DD.log` (visible desde **Configuración** y **Acerca de**, junto con el modo de ejecución y ruta activa de BD).

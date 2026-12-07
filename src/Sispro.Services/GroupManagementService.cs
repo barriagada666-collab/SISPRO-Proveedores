@@ -185,32 +185,6 @@ public sealed class GroupManagementService(
         }
     }
 
-    private void EnsureAdministrator(UserSession? session, string actionDescription)
-    {
-        if (session is null || !session.Usuario.Activo)
-        {
-            audit.Log(
-                session?.Usuario.AliasUsuario ?? "ANONIMO",
-                "Seguridad",
-                "ACCESO_NO_AUTORIZADO",
-                $"Intento sin sesión activa en Gestión de Grupos: {actionDescription}.");
-            throw new UnauthorizedAccessException($"Acceso denegado: no existe una sesión activa autorizada para {actionDescription}.");
-        }
-
-        User? currentDbUser = users.GetById(session.Usuario.IdUsuario);
-        bool isActiveAdmin = currentDbUser is not null
-                             && currentDbUser.Activo
-                             && currentDbUser.Nivel == UserRoleLevel.Administrador
-                             && session.Usuario.Nivel == UserRoleLevel.Administrador;
-
-        if (!isActiveAdmin)
-        {
-            audit.Log(
-                session.Usuario.AliasUsuario,
-                "Seguridad",
-                "ACCESO_NO_AUTORIZADO",
-                $"Usuario '{session.Usuario.AliasUsuario}' (Perfil {session.Usuario.Nivel}) intentó sin autorización: {actionDescription}.");
-            throw new UnauthorizedAccessException($"Acceso denegado: la Gestión de Grupos es exclusiva del perfil Administrador ({actionDescription}).");
-        }
-    }
+    private void EnsureAdministrator(UserSession? session, string actionDescription) =>
+        AuthService.EnsureAdministrator(session, users, audit, "Gestión de Grupos", actionDescription);
 }

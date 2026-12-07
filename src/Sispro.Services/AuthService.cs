@@ -38,17 +38,17 @@ public sealed class AuthService(IUserRepository users, IAuditRepository audit)
             return AuthResult.Fail("Usuario o contraseña incorrectos.");
         }
 
-        if (!user.Activo)
-        {
-            audit.Log(user.AliasUsuario, "Seguridad", "LOGIN_DENEGADO", "Cuenta inactiva.");
-            return AuthResult.Fail("La cuenta de usuario se encuentra inactiva. Contacte al administrador.");
-        }
-
         if (!PasswordSecurity.VerifyPassword(plainPassword, user.PassHash, user.AliasUsuario, out bool needsUpgrade))
         {
             RegisterFailure(normalizedAlias);
             audit.Log(user.AliasUsuario, "Seguridad", "LOGIN_FALLIDO", "Contraseña incorrecta.");
             return AuthResult.Fail("Usuario o contraseña incorrectos.");
+        }
+
+        if (!user.Activo)
+        {
+            audit.Log(user.AliasUsuario, "Seguridad", "LOGIN_DENEGADO", "Cuenta inactiva tras validación de contraseña.");
+            return AuthResult.Fail("La cuenta de usuario se encuentra inactiva. Contacte al administrador.");
         }
 
         _attempts.TryRemove(normalizedAlias, out _);
@@ -85,8 +85,14 @@ public sealed class AuthService(IUserRepository users, IAuditRepository audit)
 
     public void ChangeOwnPassword(UserSession session, string currentPassword, string newPassword, string confirmPassword)
     {
+        ArgumentNullException.ThrowIfNull(session);
         User user = users.GetById(session.Usuario.IdUsuario)
             ?? throw new InvalidOperationException("El usuario actual no existe en la base de datos.");
+
+        if (!user.Activo)
+        {
+            throw new UnauthorizedAccessException("La cuenta de usuario se encuentra inactiva.");
+        }
 
         if (!PasswordSecurity.VerifyPassword(currentPassword, user.PassHash, user.AliasUsuario, out _))
         {
@@ -167,15 +173,45 @@ public sealed class AuthService(IUserRepository users, IAuditRepository audit)
         throw new UnauthorizedAccessException($"Acceso denegado: la acción '{actionDescription}' es exclusiva del perfil Administrador.");
     }
 
-    public static void EnsurePermission(UserSession? session, Func<UserPermissions, bool> predicate, string actionDescription)
+    public static void EnsurePermission(
+        UserSession? session,
+        Func<UserPermissions, bool> predicate,
+        string actionDescription,
+        IUserRepository? users = null,
+        IAuditRepository? audit = null,
+        string? module = null)
     {
-        if (session is null)
+        if (session is null || !session.Usuario.Activo)
         {
-            throw new UnauthorizedAccessException("No hay una sesión activa.");
+            audit?.Log(
+                session?.Usuario.AliasUsuario ?? "ANONIMO",
+                module ?? "Seguridad",
+                "ACCESO_NO_AUTORIZADO",
+                $"Sesión inválida o inactiva intentando: {actionDescription}.");
+            throw new UnauthorizedAccessException("No hay una sesión activa autorizada.");
+        }
+
+        if (users is not null)
+        {
+            User? dbUser = users.GetById(session.Usuario.IdUsuario);
+            if (dbUser is null || !dbUser.Activo)
+            {
+                audit?.Log(
+                    session.Usuario.AliasUsuario,
+                    module ?? "Seguridad",
+                    "ACCESO_NO_AUTORIZADO",
+                    $"Cuenta inactiva/eliminada intentando: {actionDescription}.");
+                throw new UnauthorizedAccessException("La cuenta de usuario no está activa.");
+            }
         }
 
         if (!predicate(session.Permisos))
         {
+            audit?.Log(
+                session.Usuario.AliasUsuario,
+                module ?? "Seguridad",
+                "ACCESO_NO_AUTORIZADO",
+                $"Permisos insuficientes para: {actionDescription}.");
             throw new UnauthorizedAccessException($"No posee permisos suficientes para: {actionDescription}.");
         }
     }

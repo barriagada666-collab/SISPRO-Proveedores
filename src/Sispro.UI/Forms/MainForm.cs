@@ -55,7 +55,7 @@ public sealed class MainForm : Form
     private Label? _kpiAssets;
     private Label? _kpiCurrentYearOts;
     private Label? _kpiRequesters;
-    private Label? _lblApproversSummary;
+    private Label? _lblHeroSummary;
     private VerticalBarChartCard? _chartYearlyOts;
     private DonutChartCard? _chartByPlant;
     private HorizontalRankChartCard? _chartTopProviders;
@@ -176,8 +176,9 @@ public sealed class MainForm : Form
         NavAudit = CreateNavButton("Auditoría", AppIcon.Audit, "Registro de auditoría de seguridad y operaciones (exclusivo Administrador)");
         NavAudit.Click += (_, _) =>
         {
-            if (!IsCurrentSessionAdmin())
+            if (!AuthService.IsAdministrator(_session, _ctx.Users))
             {
+                _ctx.Audit.Log(_session.Usuario.AliasUsuario, "Seguridad", "ACCESO_NO_AUTORIZADO", "Intento de abrir Bitácora de Auditoría sin rol Administrador.");
                 CambiasoTheme.ShowWarning(this, "Acceso denegado: el registro de auditoría es exclusivo del perfil Administrador.");
                 return;
             }
@@ -519,7 +520,7 @@ public sealed class MainForm : Form
             ForeColor = Color.White,
             AutoSize = true
         };
-        _lblApproversSummary = new Label
+        _lblHeroSummary = new Label
         {
             Text = "Cargando indicadores de Órdenes de Trabajo...",
             Font = CambiasoTheme.SmallFont,
@@ -530,7 +531,7 @@ public sealed class MainForm : Form
             AutoEllipsis = true,
             Margin = new Padding(0, 4, 0, 0)
         };
-        heroLeft.Controls.AddRange([heroTitle, _lblApproversSummary]);
+        heroLeft.Controls.AddRange([heroTitle, _lblHeroSummary]);
 
         FlowLayoutPanel heroActions = new()
         {
@@ -729,10 +730,10 @@ public sealed class MainForm : Form
         if (_kpiCurrentYearOts is not null) _kpiCurrentYearOts.Text = currentYearOts.ToString("N0");
         if (_kpiRequesters is not null) _kpiRequesters.Text = $"{m.TotalSolicitantesActivos:N0} ({m.TotalSolicitantesConFirma:N0})";
 
-        if (_lblApproversSummary is not null)
+        if (_lblHeroSummary is not null)
         {
-            _lblApproversSummary.Text = $"Próxima OT: #{nextOt}   ·   Gestión integral de Trabajos Externos, Proveedores y Activos";
-            _toolTip.SetToolTip(_lblApproversSummary, "Panel centralizado de órdenes de trabajo externas y firmas digitales");
+            _lblHeroSummary.Text = $"Próxima OT: #{nextOt}   ·   Gestión integral de Trabajos Externos, Proveedores y Activos";
+            _toolTip.SetToolTip(_lblHeroSummary, "Panel centralizado de órdenes de trabajo externas y firmas digitales");
         }
 
         _chartYearlyOts?.SetData(analytics.WorkOrdersByYear);
@@ -741,7 +742,10 @@ public sealed class MainForm : Form
 
         if (_gridRecentOts is not null)
         {
-            _recentOts = _ctx.WorkOrders.Search(new WorkOrderSearchFilter { MaxRows = 40 }).ToList();
+            bool canViewOrders = _session.Permisos.MenuOrdenesTrabajo && (_session.Permisos.BusquedaOt || _session.Permisos.IngresoOt);
+            _recentOts = canViewOrders
+                ? _ctx.WorkOrderService.Search(_session, new WorkOrderSearchFilter { MaxRows = 40 }).ToList()
+                : [];
             _gridRecentOts.DataSource = new SortableBindingList<RecentOtGridRow>(
                 _recentOts.Select(r => new RecentOtGridRow(r)));
 

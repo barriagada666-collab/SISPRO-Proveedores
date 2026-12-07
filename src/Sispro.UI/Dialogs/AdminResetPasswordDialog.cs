@@ -55,7 +55,7 @@ public sealed class AdminResetPasswordDialog : Form
         infoStrip.Controls.Add(new Label
         {
             Dock = DockStyle.Fill,
-            Text = $"ID: {targetUser.CodigoId}  |  {targetUser.NombreCompleto}  |  Perfil: {targetUser.Nivel}",
+            Text = $"ID: {targetUser.CodigoId}  |  {targetUser.NombreCompleto}  |  Perfil: {targetUser.PerfilDisplay}",
             Font = CambiasoTheme.SmallFont,
             ForeColor = CambiasoTheme.Primary,
             TextAlign = ContentAlignment.MiddleLeft

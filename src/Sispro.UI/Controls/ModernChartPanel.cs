@@ -13,6 +13,10 @@ namespace Sispro.UI.Controls;
 /// </summary>
 public abstract class ModernChartCard : Panel
 {
+    protected static readonly CultureInfo ClCulture = new("es-CL");
+    private static readonly Font HeaderTitleFont = new("Segoe UI", 9.5f, FontStyle.Bold);
+    private static readonly Font HeaderSubtitleFont = new("Segoe UI", 7.8f, FontStyle.Regular);
+
     private readonly string _title;
     private readonly string _subtitle;
     private readonly AppIcon _icon;
@@ -57,11 +61,9 @@ public abstract class ModernChartCard : Panel
 
         using SolidBrush titleBrush = new(CambiasoTheme.TextPrimary);
         using SolidBrush subBrush = new(CambiasoTheme.TextMuted);
-        using Font titleFont = new("Segoe UI", 9.5f, FontStyle.Bold);
-        using Font subFont = new("Segoe UI", 7.8f, FontStyle.Regular);
 
-        g.DrawString(_title, titleFont, titleBrush, 44, 10);
-        g.DrawString(_subtitle, subFont, subBrush, 44, 26);
+        g.DrawString(_title, HeaderTitleFont, titleBrush, 44, 10);
+        g.DrawString(_subtitle, HeaderSubtitleFont, subBrush, 44, 26);
 
         RectangleF plot = new(12, 46, Math.Max(40, Width - 24), Math.Max(40, Height - 56));
         if (Points.Count == 0)
@@ -120,6 +122,9 @@ public abstract class ModernChartCard : Panel
 public sealed class VerticalBarChartCard(string title, string subtitle, AppIcon icon = AppIcon.TrendingUp)
     : ModernChartCard(title, subtitle, icon)
 {
+    private static readonly Font BarValFont = new("Segoe UI", 7.6f, FontStyle.Bold);
+    private static readonly Font BarLblFont = new("Segoe UI", 7.8f, FontStyle.Regular);
+
     protected override void PaintPlot(Graphics g, RectangleF plot)
     {
         double maxVal = Math.Max(1.0, Points.Max(p => p.Value));
@@ -142,8 +147,6 @@ public sealed class VerticalBarChartCard(string title, string subtitle, AppIcon 
         float slotW = chartW / n;
         float barW = Math.Clamp(slotW * 0.58f, 12f, 34f);
 
-        using Font valFont = new("Segoe UI", 7.6f, FontStyle.Bold);
-        using Font lblFont = new("Segoe UI", 7.8f, FontStyle.Regular);
         using SolidBrush valBrush = new(CambiasoTheme.Primary);
         using SolidBrush lblBrush = new(CambiasoTheme.TextMuted);
         using StringFormat center = new() { Alignment = StringAlignment.Center };
@@ -165,9 +168,9 @@ public sealed class VerticalBarChartCard(string title, string subtitle, AppIcon 
             using LinearGradientBrush grad = new(barRect, cTop, cBot, LinearGradientMode.Vertical);
             g.FillPath(grad, path);
 
-            string vText = pt.Value.ToString("N0", CultureInfo.InvariantCulture);
-            g.DrawString(vText, valFont, valBrush, new RectangleF(x - 10, y - 15, barW + 20, 14), center);
-            g.DrawString(pt.Label, lblFont, lblBrush, new RectangleF(x - 10, baseY + 4, barW + 20, 16), center);
+            string vText = pt.Value.ToString("N0", ClCulture);
+            g.DrawString(vText, BarValFont, valBrush, new RectangleF(x - 10, y - 15, barW + 20, 14), center);
+            g.DrawString(pt.Label, BarLblFont, lblBrush, new RectangleF(x - 10, baseY + 4, barW + 20, 16), center);
         }
     }
 }
@@ -178,6 +181,11 @@ public sealed class VerticalBarChartCard(string title, string subtitle, AppIcon 
 public sealed class DonutChartCard(string title, string subtitle, AppIcon icon = AppIcon.Factory)
     : ModernChartCard(title, subtitle, icon)
 {
+    private static readonly Font DonutBigFont = new("Segoe UI", 11f, FontStyle.Bold);
+    private static readonly Font DonutSmallFont = new("Segoe UI", 7.2f, FontStyle.Regular);
+    private static readonly Font DonutLegFont = new("Segoe UI", 8f, FontStyle.Bold);
+    private static readonly Font DonutPctFont = new("Segoe UI", 7.6f, FontStyle.Regular);
+
     private static readonly Color[] Palette =
     [
         CambiasoTheme.Primary,
@@ -220,15 +228,13 @@ public sealed class DonutChartCard(string title, string subtitle, AppIcon icon =
         g.FillEllipse(white, holeRect);
 
         // Center total
-        using Font bigFont = new("Segoe UI", 11f, FontStyle.Bold);
-        using Font smallFont = new("Segoe UI", 7.2f, FontStyle.Regular);
         using SolidBrush dark = new(CambiasoTheme.TextPrimary);
         using SolidBrush muted = new(CambiasoTheme.TextMuted);
         using StringFormat center = new() { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
 
-        g.DrawString(total.ToString("N0", CultureInfo.InvariantCulture), bigFont, dark,
+        g.DrawString(total.ToString("N0", ClCulture), DonutBigFont, dark,
             new RectangleF(holeRect.X, holeRect.Y + 4, holeRect.Width, holeRect.Height * 0.56f), center);
-        g.DrawString("TOTAL", smallFont, muted,
+        g.DrawString("TOTAL", DonutSmallFont, muted,
             new RectangleF(holeRect.X, holeRect.Y + holeRect.Height * 0.54f, holeRect.Width, holeRect.Height * 0.34f), center);
 
         // Legend on the right
@@ -237,8 +243,6 @@ public sealed class DonutChartCard(string title, string subtitle, AppIcon icon =
         float rowH = Math.Min(26f, Math.Max(18f, (plot.Height - 8f) / Math.Max(1, Points.Count)));
         float legY = plot.Y + Math.Max(4f, (plot.Height - rowH * Points.Count) / 2f);
 
-        using Font legFont = new("Segoe UI", 8f, FontStyle.Bold);
-        using Font pctFont = new("Segoe UI", 7.6f, FontStyle.Regular);
         using StringFormat trimEllipsis = new() { Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap };
 
         for (int i = 0; i < Points.Count; i++)
@@ -251,9 +255,9 @@ public sealed class DonutChartCard(string title, string subtitle, AppIcon icon =
             g.FillEllipse(dot, legX, y + 4, 9, 9);
 
             string label = $"{pt.Label}";
-            string stat = $"{pt.Value:N0} ({pct:0.0}%)";
-            g.DrawString(label, legFont, dark, new RectangleF(legX + 14, y, legW - 14, 14), trimEllipsis);
-            g.DrawString(stat, pctFont, muted, new RectangleF(legX + 14, y + 12, legW - 14, 13), trimEllipsis);
+            string stat = $"{pt.Value.ToString("N0", ClCulture)} ({pct.ToString("0.0", ClCulture)}%)";
+            g.DrawString(label, DonutLegFont, dark, new RectangleF(legX + 14, y, legW - 14, 14), trimEllipsis);
+            g.DrawString(stat, DonutPctFont, muted, new RectangleF(legX + 14, y + 12, legW - 14, 13), trimEllipsis);
         }
     }
 }
@@ -264,14 +268,15 @@ public sealed class DonutChartCard(string title, string subtitle, AppIcon icon =
 public sealed class HorizontalRankChartCard(string title, string subtitle, AppIcon icon = AppIcon.BarChart)
     : ModernChartCard(title, subtitle, icon)
 {
+    private static readonly Font RankNameFont = new("Segoe UI", 7.8f, FontStyle.Bold);
+    private static readonly Font RankValFont = new("Segoe UI", 7.8f, FontStyle.Bold);
+
     protected override void PaintPlot(Graphics g, RectangleF plot)
     {
         double maxVal = Math.Max(1.0, Points.Max(p => p.Value));
         int n = Points.Count;
         float rowH = Math.Max(22f, (plot.Height - 4f) / n);
 
-        using Font nameFont = new("Segoe UI", 7.8f, FontStyle.Bold);
-        using Font valFont = new("Segoe UI", 7.8f, FontStyle.Bold);
         using SolidBrush nameBrush = new(CambiasoTheme.TextPrimary);
         using SolidBrush valBrush = new(CambiasoTheme.Primary);
         using SolidBrush trackBrush = new(CambiasoTheme.SubtleFill);
@@ -283,8 +288,8 @@ public sealed class HorizontalRankChartCard(string title, string subtitle, AppIc
             ChartDataPoint pt = Points[i];
             float y = plot.Y + i * rowH;
 
-            g.DrawString(pt.Label, nameFont, nameBrush, new RectangleF(plot.X, y, plot.Width - 52, 13), trim);
-            g.DrawString(pt.Value.ToString("N0", CultureInfo.InvariantCulture), valFont, valBrush,
+            g.DrawString(pt.Label, RankNameFont, nameBrush, new RectangleF(plot.X, y, plot.Width - 52, 13), trim);
+            g.DrawString(pt.Value.ToString("N0", ClCulture), RankValFont, valBrush,
                 new RectangleF(plot.Right - 50, y, 50, 13), rightAlign);
 
             RectangleF track = new(plot.X, y + 14, plot.Width, 7.5f);

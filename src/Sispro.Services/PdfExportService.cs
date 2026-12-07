@@ -3,6 +3,7 @@ using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Globalization;
 using System.Text;
+using Sispro.Core.Diagnostics;
 using Sispro.Core.Dtos;
 using Sispro.Core.Entities;
 using Sispro.Core.Enums;
@@ -68,15 +69,15 @@ public sealed class PdfExportService(AppSettings settings)
         int maxHeaderLines = 1;
         for (int c = 0; c < colCount; c++)
         {
-            headerLines[c] = WrapTextToWidth(report.Columns[c].Header, Math.Max(14, colWidths[c] - (cellPadX * 2)), headerFontSize);
+            headerLines[c] = WrapTextToWidth(report.Columns[c].Header, Math.Max(14, colWidths[c] - (cellPadX * 2)), headerFontSize, bold: true);
             maxHeaderLines = Math.Max(maxHeaderLines, headerLines[c].Count);
         }
 
         double headerBannerH = 64;
         List<string> filterLines = WrapTextToWidth($"Filtros: {report.FilterSummary}", contentW - 4, 7.8);
-        if (filterLines.Count > 2)
+        if (filterLines.Count > 3)
         {
-            filterLines = [filterLines[0], string.Join(" ", filterLines.Skip(1))];
+            filterLines = [filterLines[0], filterLines[1], TruncateText(string.Join(" ", filterLines.Skip(2)), contentW - 4, 7.8)];
         }
 
         double filterBlockH = (filterLines.Count * 10.0) + 6.0;
@@ -137,7 +138,7 @@ public sealed class PdfExportService(AppSettings settings)
                 string cellText = c == 0
                     ? $"TOTAL ({report.Rows.Count.ToString("N0", ClCulture)})"
                     : (report.Columns[c].SumInFooter ? FormatDisplayValue(sums[c], report.Columns[c].Kind) : string.Empty);
-                totCells[c] = WrapTextToWidth(cellText, Math.Max(14, colWidths[c] - (cellPadX * 2)), 7.9);
+                totCells[c] = WrapTextToWidth(cellText, Math.Max(14, colWidths[c] - (cellPadX * 2)), 7.9, bold: true);
                 maxTotLines = Math.Max(maxTotLines, totCells[c].Count);
             }
 
@@ -205,7 +206,7 @@ public sealed class PdfExportService(AppSettings settings)
                 {
                     string hLine = hLines[li];
                     double tx = rightAlign
-                        ? Math.Max(x + cellPadX, x + colWidths[c] - cellPadX - EstimateHelveticaWidth(hLine, headerFontSize))
+                        ? Math.Max(x + cellPadX, x + colWidths[c] - cellPadX - EstimateHelveticaWidth(hLine, headerFontSize, bold: true))
                         : x + cellPadX;
                     DrawText(sb, "F2", headerFontSize, tx, startTextY - (li * headerLineH), hLine);
                 }
@@ -269,7 +270,7 @@ public sealed class PdfExportService(AppSettings settings)
                         if (!string.IsNullOrEmpty(lineText))
                         {
                             double tx = rightAlign
-                                ? Math.Max(x + cellPadX, x + colWidths[c] - cellPadX - EstimateHelveticaWidth(lineText, fSize))
+                                ? Math.Max(x + cellPadX, x + colWidths[c] - cellPadX - EstimateHelveticaWidth(lineText, fSize, bold: pRow.IsTotal))
                                 : x + cellPadX;
                             DrawText(sb, fontTag, fSize, tx, ly - (li * lHeight), lineText);
                         }
@@ -302,6 +303,7 @@ public sealed class PdfExportService(AppSettings settings)
         string? assetsDirectory = null)
     {
         ArgumentNullException.ThrowIfNull(order);
+        ArgumentException.ThrowIfNullOrWhiteSpace(outputPath);
         string assetsDir = assetsDirectory ?? Path.Combine(AppContext.BaseDirectory, "Assets");
 
         PdfImage? logo = TryLoadJpegImage(Path.Combine(assetsDir, "logo_cambiaso.png"), Color.FromArgb(10, 38, 60));
@@ -365,19 +367,20 @@ public sealed class PdfExportService(AppSettings settings)
             pageSb.AppendLine(PrimaryDarkFill.Replace(" rg", " RG"));
             pageSb.AppendLine(Fmt($"{badgeX} {badgeY} {badgeW} {badgeH} re S"));
 
-            string badgeTitle = isContinuation ? "OT N° (CONT.)" : "OT EXTERNA N°";
-            double bTitleW = EstimateTextWidth(badgeTitle, 8.2);
+            string badgeTitle = ExportSanitizer.GetWorkOrderBadgeTitle(order, isContinuation);
+            double bTitleW = EstimateHelveticaWidth(badgeTitle, 8.2, bold: true);
             pageSb.AppendLine(PrimaryDarkFill);
             DrawText(pageSb, "F2", 8.2, badgeX + ((badgeW - bTitleW) / 2), badgeY + badgeH - 16, badgeTitle);
 
             string otNumText = order.NumeroOt.ToString("D6", CultureInfo.InvariantCulture);
-            double numW = EstimateTextWidth(otNumText, 22);
+            double numW = EstimateHelveticaWidth(otNumText, 22, bold: true);
             DrawText(pageSb, "F2", 22, badgeX + ((badgeW - numW) / 2), badgeY + 12, otNumText);
 
             double maxTitleW = badgeX - textLeftX - 12;
-            string mainTitle = isContinuation ? "ORDEN DE TRABAJO EXTERNA (CONT.)" : "ORDEN DE TRABAJO EXTERNA";
+            string docTitle = ExportSanitizer.GetWorkOrderDocumentTitle(order);
+            string mainTitle = isContinuation ? $"{docTitle} (CONT.)" : docTitle;
             pageSb.AppendLine(WhiteFill);
-            DrawText(pageSb, "F2", 12.5, textLeftX, topY - 25, TruncateText(mainTitle, maxTitleW, 12.5));
+            DrawText(pageSb, "F2", 12.5, textLeftX, topY - 25, TruncateText(mainTitle, maxTitleW, 12.5, bold: true));
 
             pageSb.AppendLine(GoldFill);
             DrawText(pageSb, "F1", 8.8, textLeftX, topY - 41, TruncateText($"{settings.CompanyDepartment}  |  RUT {settings.CompanyRut}", maxTitleW, 8.8));
@@ -437,43 +440,65 @@ public sealed class PdfExportService(AppSettings settings)
         foreach (WorkOrderDetail d in order.Detalles)
         {
             List<string> lines = WrapText(d.Descripcion, colW[2] - 12, 8.5);
-            double rh = Math.Max(20, (lines.Count * 11.5) + 8);
-            if (y - rh < minTableY)
+            int lineOffset = 0;
+            while (lineOffset < lines.Count || lineOffset == 0)
             {
-                sb.AppendLine("0.7 w");
+                double availH = y - minTableY;
+                int maxSliceLines = Math.Max(1, (int)Math.Floor((availH - 8.0) / 11.5));
+                if (availH < 20.0 || (lines.Count > 1 && lineOffset == 0 && availH < Math.Min(lines.Count, 4) * 11.5 + 8.0))
+                {
+                    sb.AppendLine("0.7 w");
+                    sb.AppendLine(BorderStroke);
+                    sb.AppendLine(Fmt($"{marginX} {y} {contentW} {tableStart - y} re S"));
+
+                    sb = new();
+                    pageBuilders.Add(sb);
+                    DrawOtBanner(sb, isContinuation: true);
+                    y = pageH - marginTop - 94;
+                    tableStart = y;
+                    y = DrawDetailsHeader(sb, y);
+                    availH = y - minTableY;
+                    maxSliceLines = Math.Max(1, (int)Math.Floor((availH - 8.0) / 11.5));
+                }
+
+                int takeCount = Math.Min(maxSliceLines, Math.Max(1, lines.Count - lineOffset));
+                List<string> slice = lines.Count == 0
+                    ? [string.Empty]
+                    : lines.Skip(lineOffset).Take(takeCount).ToList();
+                double rh = Math.Max(20, (slice.Count * 11.5) + 8);
+
+                if (itemIdx % 2 == 0)
+                {
+                    sb.AppendLine(SubtleRowFill);
+                    sb.AppendLine(Fmt($"{marginX} {y - rh} {contentW} {rh} re f"));
+                }
+
+                sb.AppendLine("0.4 w");
                 sb.AppendLine(BorderStroke);
-                sb.AppendLine(Fmt($"{marginX} {y} {contentW} {tableStart - y} re S"));
+                sb.AppendLine(Fmt($"{marginX} {y - rh} m {marginX + contentW} {y - rh} l S"));
 
-                sb = new();
-                pageBuilders.Add(sb);
-                DrawOtBanner(sb, isContinuation: true);
-                y = pageH - marginTop - 94;
-                tableStart = y;
-                y = DrawDetailsHeader(sb, y);
+                sb.AppendLine(TextPrimaryFill);
+                if (lineOffset == 0)
+                {
+                    DrawText(sb, "F1", 8.5, marginX + 12, y - 13, itemIdx.ToString(CultureInfo.InvariantCulture));
+                    DrawText(sb, "F1", 8.5, marginX + colW[0] + 15, y - 13, d.Cantidad.ToString(CultureInfo.InvariantCulture));
+                }
+
+                double ly = y - 13;
+                foreach (string line in slice)
+                {
+                    DrawText(sb, "F1", 8.5, marginX + colW[0] + colW[1] + 6, ly, line);
+                    ly -= 11.5;
+                }
+
+                y -= rh;
+                lineOffset += takeCount;
+                if (lineOffset >= lines.Count)
+                {
+                    break;
+                }
             }
 
-            if (itemIdx % 2 == 0)
-            {
-                sb.AppendLine(SubtleRowFill);
-                sb.AppendLine(Fmt($"{marginX} {y - rh} {contentW} {rh} re f"));
-            }
-
-            sb.AppendLine("0.4 w");
-            sb.AppendLine(BorderStroke);
-            sb.AppendLine(Fmt($"{marginX} {y - rh} m {marginX + contentW} {y - rh} l S"));
-
-            sb.AppendLine(TextPrimaryFill);
-            DrawText(sb, "F1", 8.5, marginX + 12, y - 13, itemIdx.ToString(CultureInfo.InvariantCulture));
-            DrawText(sb, "F1", 8.5, marginX + colW[0] + 15, y - 13, d.Cantidad.ToString(CultureInfo.InvariantCulture));
-
-            double ly = y - 13;
-            foreach (string line in lines)
-            {
-                DrawText(sb, "F1", 8.5, marginX + colW[0] + colW[1] + 6, ly, line);
-                ly -= 11.5;
-            }
-
-            y -= rh;
             itemIdx++;
         }
 
@@ -523,7 +548,12 @@ public sealed class PdfExportService(AppSettings settings)
             sb.AppendLine(PrimaryDarkFill);
             DrawText(sb, "F2", 7.8, netX + 8, y - 13, "VALOR NETO");
             string netStr = $"$ {order.ValorNeto.ToString("N0", ClCulture)}";
-            DrawText(sb, "F2", 13.5, netX + 8, y - 30, TruncateText(netStr, netBoxW - 16, 13.5));
+            double netFontSize = 13.5;
+            while (netFontSize > 9.5 && EstimateHelveticaWidth(netStr, netFontSize, bold: true) > netBoxW - 16)
+            {
+                netFontSize -= 0.5;
+            }
+            DrawText(sb, "F2", netFontSize, netX + 8, y - 30, netStr);
         }
 
         y -= summaryH;
@@ -565,12 +595,12 @@ public sealed class PdfExportService(AppSettings settings)
                 string nameText = TruncateText(slot.SignerName, slotW - 14, 8.2);
                 double nameW = EstimateTextWidth(nameText, 8.2);
                 sb.AppendLine(TextPrimaryFill);
-                DrawText(pageSbSafe(sb), "F2", 8.2, cx - (nameW / 2), sigY + 10, nameText);
+                DrawText(sb, "F2", 8.2, cx - (nameW / 2), sigY + 10, nameText);
 
                 string roleText = TruncateText(slot.RoleTitle, slotW - 14, 7.6);
                 double roleW = EstimateTextWidth(roleText, 7.6);
                 sb.AppendLine(TextMutedFill);
-                DrawText(pageSbSafe(sb), "F1", 7.6, cx - (roleW / 2), sigY - 1, roleText);
+                DrawText(sb, "F1", 7.6, cx - (roleW / 2), sigY - 1, roleText);
             }
         }
 
@@ -593,8 +623,6 @@ public sealed class PdfExportService(AppSettings settings)
         }
 
         WritePdfDocument(outputPath, pageW, pageH, pages, images);
-
-        static StringBuilder pageSbSafe(StringBuilder target) => target;
     }
 
     private static List<string> WrapInfoCardLines(double maxWidth, double fontSize, string[] entries)
@@ -682,35 +710,6 @@ public sealed class PdfExportService(AppSettings settings)
 
         sb.AppendLine("0.82 0.89 0.94 rg");
         DrawText(sb, "F1", 8, textLeftX, topY - 54, TruncateText(rightMeta, maxTitleW, 8));
-    }
-
-    private static void DrawInfoCard(
-        StringBuilder sb,
-        double x,
-        double topY,
-        double w,
-        double h,
-        string heading,
-        string[] lines)
-    {
-        sb.AppendLine("0.98 0.99 1 rg");
-        sb.AppendLine(Fmt($"{x} {topY - h} {w} {h} re f"));
-        sb.AppendLine(PrimaryFill);
-        sb.AppendLine(Fmt($"{x} {topY - 18} {w} 18 re f"));
-        sb.AppendLine(WhiteFill);
-        DrawText(sb, "F2", 8.2, x + 8, topY - 12.5, heading);
-
-        sb.AppendLine("0.6 w");
-        sb.AppendLine(BorderStroke);
-        sb.AppendLine(Fmt($"{x} {topY - h} {w} {h} re S"));
-
-        sb.AppendLine(TextPrimaryFill);
-        double ly = topY - 32;
-        foreach (string line in lines)
-        {
-            DrawText(sb, "F1", 8.2, x + 8, ly, TruncateText(line, w - 16, 8.2));
-            ly -= 16;
-        }
     }
 
     private void DrawFooter(StringBuilder sb, double pageW, double marginX, double marginBottom, int pageNum, int totalPages, string footerNote)
@@ -820,7 +819,7 @@ public sealed class PdfExportService(AppSettings settings)
         objects[1] = Encoding.ASCII.GetBytes($"<< /Type /Pages /Kids [ {kids} ] /Count {pageObjIds.Count} >>");
 
         using FileStream fs = File.Create(outputPath);
-        byte[] headerBytes = Encoding.ASCII.GetBytes("%PDF-1.4\n%\xE2\xE3\xCF\xD3\n");
+        byte[] headerBytes = [0x25, 0x50, 0x44, 0x46, 0x2D, 0x31, 0x2E, 0x34, 0x0A, 0x25, 0xE2, 0xE3, 0xCF, 0xD3, 0x0A];
         fs.Write(headerBytes);
 
         List<long> offsets = [0];
@@ -864,8 +863,9 @@ public sealed class PdfExportService(AppSettings settings)
         {
             return TryLoadJpegFromBytes(File.ReadAllBytes(path), backgroundForAlpha);
         }
-        catch
+        catch (Exception ex)
         {
+            AppLogger.Warn("Exportación PDF", $"No se pudo cargar imagen '{path}' para PDF.", ex);
             return null;
         }
     }
@@ -907,8 +907,9 @@ public sealed class PdfExportService(AppSettings settings)
 
             return new PdfImage(w, h, ms.ToArray());
         }
-        catch
+        catch (Exception ex)
         {
+            AppLogger.Warn("Exportación PDF", "No se pudo convertir imagen binaria a JPEG para PDF.", ex);
             return null;
         }
     }
@@ -916,10 +917,10 @@ public sealed class PdfExportService(AppSettings settings)
     private static string FormatDisplayValue(object? val, ExportColumnKind kind) =>
         ExportSanitizer.FormatDisplayValue(val, kind, ClCulture);
 
-    private static double EstimateTextWidth(string text, double fontSize) =>
-        EstimateHelveticaWidth(text, fontSize);
+    private static double EstimateTextWidth(string text, double fontSize, bool bold = false) =>
+        EstimateHelveticaWidth(text, fontSize, bold);
 
-    private static double EstimateHelveticaWidth(string text, double fontSize)
+    private static double EstimateHelveticaWidth(string text, double fontSize, bool bold = false)
     {
         if (string.IsNullOrEmpty(text))
         {
@@ -933,6 +934,7 @@ public sealed class PdfExportService(AppSettings settings)
             {
                 ' ' or 'i' or 'l' or 'I' or '!' or '.' or ',' or ':' or ';' or '\'' or '|' => 0.28,
                 'j' or 't' or 'r' or 'f' or '(' or ')' or '[' or ']' or '-' or '/' or '\\' => 0.34,
+                '…' => 0.95,
                 'W' or 'M' or 'm' or 'w' or '@' or '%' or 'Ñ' or 'Ó' or 'Á' or 'É' or 'Ú' => 0.72,
                 >= 'A' and <= 'Z' => 0.63,
                 >= '0' and <= '9' => 0.56,
@@ -940,7 +942,8 @@ public sealed class PdfExportService(AppSettings settings)
             };
         }
 
-        return units * fontSize;
+        double boldFactor = bold ? 1.08 : 1.0;
+        return units * fontSize * boldFactor;
     }
 
     private static double[] ComputeSmartColumnWidths(
@@ -953,7 +956,7 @@ public sealed class PdfExportService(AppSettings settings)
         double[] weights = new double[n];
         bool hasTextColumns = columns.Any(static c => c.Kind == ExportColumnKind.Text);
 
-        int sampleCount = Math.Min(rows.Count, 120);
+        int sampleCount = Math.Min(rows.Count, 500);
         for (int c = 0; c < n; c++)
         {
             ExportColumn col = columns[c];
@@ -983,10 +986,10 @@ public sealed class PdfExportService(AppSettings settings)
 
             if (nonEmpty > 0) avgLen /= nonEmpty;
 
-            double fullHeaderW = EstimateHelveticaWidth(col.Header, 7.8) + 10.0;
+            double fullHeaderW = EstimateHelveticaWidth(col.Header, 7.8, bold: true) + 10.0;
             double headerWordMin = col.Header
                 .Split(' ', StringSplitOptions.RemoveEmptyEntries)
-                .Select(w => EstimateHelveticaWidth(w, 7.8) + 8.0)
+                .Select(w => EstimateHelveticaWidth(w, 7.8, bold: true) + 8.0)
                 .DefaultIfEmpty(30.0)
                 .Max();
 
@@ -1043,7 +1046,7 @@ public sealed class PdfExportService(AppSettings settings)
         return finalW;
     }
 
-    private static List<string> WrapTextToWidth(string text, double maxWidthPt, double fontSize)
+    private static List<string> WrapTextToWidth(string text, double maxWidthPt, double fontSize, bool bold = false)
     {
         if (string.IsNullOrWhiteSpace(text))
         {
@@ -1068,7 +1071,7 @@ public sealed class PdfExportService(AppSettings settings)
             foreach (string word in words)
             {
                 string candidate = current.Length == 0 ? word : $"{current} {word}";
-                if (EstimateHelveticaWidth(candidate, fontSize) <= safeMaxW)
+                if (EstimateHelveticaWidth(candidate, fontSize, bold) <= safeMaxW)
                 {
                     if (current.Length > 0) current.Append(' ');
                     current.Append(word);
@@ -1082,7 +1085,7 @@ public sealed class PdfExportService(AppSettings settings)
                 }
 
                 // Si una palabra individual supera el ancho de la columna, dividirla sin perder caracteres
-                if (EstimateHelveticaWidth(word, fontSize) <= safeMaxW)
+                if (EstimateHelveticaWidth(word, fontSize, bold) <= safeMaxW)
                 {
                     current.Append(word);
                 }
@@ -1092,7 +1095,7 @@ public sealed class PdfExportService(AppSettings settings)
                     foreach (char ch in word)
                     {
                         chunk.Append(ch);
-                        if (EstimateHelveticaWidth(chunk.ToString(), fontSize) > safeMaxW && chunk.Length > 1)
+                        if (EstimateHelveticaWidth(chunk.ToString(), fontSize, bold) > safeMaxW && chunk.Length > 1)
                         {
                             chunk.Length--;
                             lines.Add(chunk.ToString());
@@ -1117,7 +1120,7 @@ public sealed class PdfExportService(AppSettings settings)
         return lines.Count > 0 ? lines : [string.Empty];
     }
 
-    private static string TruncateText(string text, double maxWidthPt, double fontSize)
+    private static string TruncateText(string text, double maxWidthPt, double fontSize, bool bold = false)
     {
         if (string.IsNullOrEmpty(text))
         {
@@ -1125,16 +1128,16 @@ public sealed class PdfExportService(AppSettings settings)
         }
 
         string singleLine = text.Replace("\r\n", " ").Replace('\r', ' ').Replace('\n', ' ');
-        if (EstimateHelveticaWidth(singleLine, fontSize) <= maxWidthPt)
+        if (EstimateHelveticaWidth(singleLine, fontSize, bold) <= maxWidthPt)
         {
             return singleLine;
         }
 
         StringBuilder sb = new();
-        double ellipsisW = EstimateHelveticaWidth("…", fontSize);
+        double ellipsisW = EstimateHelveticaWidth("…", fontSize, bold);
         foreach (char ch in singleLine)
         {
-            if (EstimateHelveticaWidth(sb.ToString() + ch, fontSize) + ellipsisW > maxWidthPt && sb.Length > 0)
+            if (EstimateHelveticaWidth(sb.ToString() + ch, fontSize, bold) + ellipsisW > maxWidthPt && sb.Length > 0)
             {
                 break;
             }

@@ -519,15 +519,13 @@ public sealed class MdbImportDialog : Form
                 _chkSyncWorkOrders.Checked = true;
                 _chkBackupFirst.Checked = true;
                 _btnApply.Text = "Reescribir BD desde MDB";
-                _btnApply.BackColor = CambiasoTheme.Danger;
-                _btnApply.FlatAppearance.MouseOverBackColor = CambiasoTheme.DangerHover;
+                ApplyButtonDangerStyle(isDanger: true);
             }
             else
             {
                 _chkOverwriteEmpty.Checked = false;
                 _btnApply.Text = "Actualizar BD desde MDB";
-                _btnApply.BackColor = CambiasoTheme.Primary;
-                _btnApply.FlatAppearance.MouseOverBackColor = CambiasoTheme.PrimaryHover;
+                ApplyButtonDangerStyle(isDanger: false);
             }
 
             _chkInsertNew.Enabled = !rewrite && !_isBusy;
@@ -601,7 +599,7 @@ public sealed class MdbImportDialog : Form
         {
             if (!IsDisposed)
             {
-                CambiasoTheme.ShowError(this, $"Error al limpiar sispro.db:\n{ex.Message}");
+                AppErrorHandler.Handle(this, "Importación MDB", "Limpiar base de datos operativa", ex);
             }
         }
         finally
@@ -658,7 +656,7 @@ public sealed class MdbImportDialog : Form
                 ResetKpis();
                 _gridDiff.Rows.Clear();
                 UpdateApplyStateAndSummary();
-                CambiasoTheme.ShowError(this, $"No se pudo analizar el archivo MDB:\n{ex.Message}");
+                AppErrorHandler.Handle(this, "Importación MDB", "Analizar archivo Access (.mdb)", ex);
             }
         }
         finally
@@ -729,10 +727,13 @@ public sealed class MdbImportDialog : Form
             int reqAll = _chkSyncRequesters.Checked ? _currentPreview.MdbRequestersTotal : 0;
             int otAll = _chkSyncWorkOrders.Checked ? _currentPreview.MdbWorkOrdersTotal : 0;
             _btnApply.Enabled = !_isBusy && (provAll + reqAll + otAll > 0 || _currentPreview.DbProvidersBefore + _currentPreview.DbWorkOrdersBefore > 0);
+            ApplyButtonDangerStyle(isDanger: true);
             _lblStatus.Text =
                 $"REESCRITURA COMPLETA: limpiará BD actual y cargará {provAll} prov., {reqAll} sol. y {otAll} OTs desde el MDB.";
             return;
         }
+
+        ApplyButtonDangerStyle(isDanger: false);
 
         int provAdd = _chkInsertNew.Checked ? _currentPreview.NewProvidersCount : 0;
         int provUpd = _chkUpdateExisting.Checked ? _currentPreview.UpdatedProvidersCount : 0;
@@ -822,7 +823,7 @@ public sealed class MdbImportDialog : Form
         {
             if (!IsDisposed)
             {
-                CambiasoTheme.ShowError(this, $"Error durante la actualización desde MDB:\n{ex.Message}");
+                AppErrorHandler.Handle(this, "Importación MDB", "Importar y actualizar desde Access (.mdb)", ex);
             }
         }
         finally
@@ -838,11 +839,15 @@ public sealed class MdbImportDialog : Form
     {
         _isBusy = busy;
         UseWaitCursor = busy;
+        _txtMdbPath.Enabled = !busy;
         _btnBrowse.Enabled = !busy;
         _btnAnalyze.Enabled = !busy;
         _btnCleanDb.Enabled = !busy;
         _btnClose.Enabled = !busy;
         _chkRewriteAll.Enabled = !busy;
+        _chkSyncRequesters.Enabled = !busy;
+        _chkSyncWorkOrders.Enabled = !busy;
+        _chkBackupFirst.Enabled = !busy;
         _chkInsertNew.Enabled = !busy && !_chkRewriteAll.Checked;
         _chkUpdateExisting.Enabled = !busy && !_chkRewriteAll.Checked;
         _chkOverwriteEmpty.Enabled = !busy && !_chkRewriteAll.Checked;
@@ -858,6 +863,19 @@ public sealed class MdbImportDialog : Form
         {
             UpdateApplyStateAndSummary();
         }
+    }
+
+    private void ApplyButtonDangerStyle(bool isDanger)
+    {
+        if (!_btnApply.Enabled)
+        {
+            return;
+        }
+
+        _btnApply.BackColor = isDanger ? CambiasoTheme.Danger : CambiasoTheme.Primary;
+        _btnApply.ForeColor = Color.White;
+        _btnApply.FlatAppearance.BorderColor = isDanger ? CambiasoTheme.DangerHover : CambiasoTheme.PrimaryDark;
+        _btnApply.FlatAppearance.MouseOverBackColor = isDanger ? CambiasoTheme.DangerHover : CambiasoTheme.PrimaryHover;
     }
 
     protected override void Dispose(bool disposing)

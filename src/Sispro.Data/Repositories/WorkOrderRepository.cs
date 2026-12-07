@@ -74,10 +74,8 @@ public sealed class WorkOrderRepository(SqliteConnectionFactory factory) : IWork
         List<WorkOrder> result = [];
         using SqliteConnection conn = factory.OpenConnection();
 
-        const int chunkSize = 400;
-        for (int offset = 0; offset < ids.Length; offset += chunkSize)
+        foreach (int[] slice in RepositoryHelpers.ChunkIds(ids))
         {
-            int[] slice = ids.Skip(offset).Take(chunkSize).ToArray();
             using SqliteCommand cmd = conn.CreateCommand();
             string inClause = RepositoryHelpers.AddInParameters(cmd, "ot", slice);
             cmd.CommandText = $"{SelectOrderSql} WHERE o.id_ot IN ({inClause}) ORDER BY o.fecha_ot DESC, o.id_ot DESC;";
@@ -88,10 +86,7 @@ public sealed class WorkOrderRepository(SqliteConnectionFactory factory) : IWork
             }
         }
 
-        foreach (WorkOrder order in result)
-        {
-            LoadDetailsAndApprovals(conn, order);
-        }
+        LoadDetailsAndApprovalsBatch(conn, result);
 
         return result
             .OrderByDescending(static o => o.FechaOt)
@@ -510,7 +505,7 @@ public sealed class WorkOrderRepository(SqliteConnectionFactory factory) : IWork
                 TipoOrden = rdr.IsDBNull(20) ? "Externa" : rdr.GetString(20),
                 Proveedor = rdr.GetString(2),
                 Solicitante = rdr.GetString(3),
-                Fecha = DateTime.ParseExact(rdr.GetString(4), "yyyy-MM-dd", CultureInfo.InvariantCulture),
+                Fecha = RepositoryHelpers.ParseIsoDate(rdr.GetString(4)),
                 Cantidad = rdr.GetInt32(5),
                 Detalle = rdr.GetString(6),
                 RutaActivo = rdr.GetString(7),
@@ -568,8 +563,8 @@ public sealed class WorkOrderRepository(SqliteConnectionFactory factory) : IWork
 
     public DashboardAnalytics GetDashboardAnalytics()
     {
-        DashboardMetrics metrics = new AuditRepository(factory).GetDashboardMetrics();
         using SqliteConnection conn = factory.OpenConnection();
+        DashboardMetrics metrics = AuditRepository.ReadDashboardMetrics(conn);
 
         List<ChartDataPoint> byYear = [];
         using (SqliteCommand cmd = conn.CreateCommand())
@@ -658,6 +653,79 @@ public sealed class WorkOrderRepository(SqliteConnectionFactory factory) : IWork
         }
 
         order.VistosBuenos = [.. ReadApprovals(conn, order.IdOt)];
+    }
+
+    private static void LoadDetailsAndApprovalsBatch(SqliteConnection conn, List<WorkOrder> orders)
+    {
+        if (orders.Count == 0)
+        {
+            return;
+        }
+
+        Dictionary<int, WorkOrder> byId = orders
+            .GroupBy(static o => o.IdOt)
+            .ToDictionary(static g => g.Key, static g => g.First());
+        int[] ids = [.. byId.Keys];
+
+        foreach (int[] slice in RepositoryHelpers.ChunkIds(ids))
+        {
+            using (SqliteCommand dCmd = conn.CreateCommand())
+            {
+                string inClause = RepositoryHelpers.AddInParameters(dCmd, "det", slice);
+                dCmd.CommandText = $"""
+                    SELECT id_det, id_ot, cantidad_det, detalle_ot
+                    FROM DetalleOT
+                    WHERE id_ot IN ({inClause})
+                    ORDER BY id_ot ASC, id_det ASC;
+                    """;
+                using SqliteDataReader rdr = dCmd.ExecuteReader();
+                while (rdr.Read())
+                {
+                    int otId = rdr.GetInt32(1);
+                    if (byId.TryGetValue(otId, out WorkOrder? order))
+                    {
+                        order.Detalles.Add(new WorkOrderDetail
+                        {
+                            IdDet = rdr.GetInt32(0),
+                            IdOt = otId,
+                            Cantidad = rdr.GetInt32(2),
+                            Descripcion = rdr.GetString(3)
+                        });
+                    }
+                }
+            }
+
+            using (SqliteCommand vbCmd = conn.CreateCommand())
+            {
+                string inClause = RepositoryHelpers.AddInParameters(vbCmd, "vb", slice);
+                vbCmd.CommandText = $"""
+                    SELECT vb.id_vb, vb.id_ot, vb.id_usuario, COALESCE(u.alias_usuario, vb.id_usuario),
+                           TRIM(COALESCE(u.nombre_usuario, '') || ' ' || COALESCE(u.ape_pat_usuario, '')),
+                           vb.tipo_vb, vb.fecha_vb
+                    FROM VistoBueno vb
+                    LEFT JOIN Usuarios u ON u.id_usuario = vb.id_usuario
+                    WHERE vb.id_ot IN ({inClause});
+                    """;
+                using SqliteDataReader rdr = vbCmd.ExecuteReader();
+                while (rdr.Read())
+                {
+                    int otId = rdr.GetInt32(1);
+                    if (byId.TryGetValue(otId, out WorkOrder? order))
+                    {
+                        order.VistosBuenos.Add(new WorkOrderApproval
+                        {
+                            IdVb = rdr.GetInt32(0),
+                            IdOt = otId,
+                            IdUsuario = rdr.GetString(2),
+                            AliasUsuario = rdr.GetString(3),
+                            NombreUsuario = rdr.IsDBNull(4) ? string.Empty : rdr.GetString(4),
+                            Tipo = rdr.GetString(5) == "VBJ" ? ApprovalType.Jefatura : ApprovalType.Supervisor,
+                            Fecha = DateTime.TryParse(rdr.GetString(6), out DateTime dt) ? dt : DateTime.Now
+                        });
+                    }
+                }
+            }
+        }
     }
 
     private static List<WorkOrderApproval> ReadApprovals(SqliteConnection conn, int idOt)
@@ -760,7 +828,7 @@ public sealed class WorkOrderRepository(SqliteConnectionFactory factory) : IWork
         FirmaSolicitantePreviewPng = rdr.IsDBNull(10) ? null : (byte[])rdr.GetValue(10),
         FirmaSolicitanteTipo = rdr.IsDBNull(11) ? string.Empty : rdr.GetString(11),
         FirmaSolicitanteNombre = rdr.IsDBNull(12) ? string.Empty : rdr.GetString(12),
-        FechaOt = DateTime.ParseExact(rdr.GetString(13), "yyyy-MM-dd", CultureInfo.InvariantCulture),
+        FechaOt = RepositoryHelpers.ParseIsoDate(rdr.GetString(13)),
         Estado = (WorkOrderStatus)rdr.GetInt32(14),
         IdN1 = rdr.GetInt32(15),
         IdN2 = rdr.GetInt32(16),

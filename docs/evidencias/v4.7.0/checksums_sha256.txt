@@ -1,0 +1,2 @@
+3efc2287d9b9c6c2a10c3aaf7993967e7f687cdd65e88f940a9f88a38e630404  SISPRO_Setup_v4.7.0_win-x64.exe
+4ea916ed28eda3efa2004a298b7f25f181e502455f4eaecaa5f6eeb0ef05c18d  SISPRO_Portable_v4.7.0_win-x64.zip

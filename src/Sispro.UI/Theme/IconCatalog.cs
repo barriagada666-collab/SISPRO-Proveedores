@@ -23,7 +23,6 @@ public enum AppIcon
     Settings,
     Dashboard,
     WorkOrder,
-    Invoice,
     Provider,
     Users,
     Audit,
@@ -38,7 +37,6 @@ public enum AppIcon
     Wrench,
     BarChart,
     Package,
-    HardHat,
     ClipboardCheck,
     Factory,
     TrendingUp,
@@ -233,13 +231,6 @@ public static class IconCatalog
                 g.DrawLine(pen, 8, 16, 8.5f, 16);
                 break;
 
-            case AppIcon.Invoice: // lucide: receipt-text
-                g.DrawLines(pen, [new PointF(4, 21), new PointF(4, 3), new PointF(20, 3), new PointF(20, 21), new PointF(17, 19), new PointF(14, 21), new PointF(12, 19), new PointF(10, 21), new PointF(7, 19), new PointF(4, 21)]);
-                g.DrawLine(pen, 8, 8, 16, 8);
-                g.DrawLine(pen, 8, 12, 16, 12);
-                g.DrawLine(pen, 8, 16, 12, 16);
-                break;
-
             case AppIcon.Provider: // lucide: building-2
                 g.DrawLines(pen, [new PointF(6, 22), new PointF(6, 4), new PointF(8, 2), new PointF(16, 2), new PointF(18, 4), new PointF(18, 22)]);
                 g.DrawLines(pen, [new PointF(6, 12), new PointF(2, 12), new PointF(2, 22), new PointF(22, 22), new PointF(22, 10), new PointF(18, 10)]);
@@ -331,14 +322,6 @@ public static class IconCatalog
                 g.DrawLines(pen, [new PointF(3, 7), new PointF(12, 12), new PointF(21, 7)]);
                 g.DrawLine(pen, 12, 12, 12, 22);
                 g.DrawLine(pen, 7.5f, 4.5f, 16.5f, 9.5f);
-                break;
-
-            case AppIcon.HardHat: // lucide: hard-hat
-                g.DrawArc(pen, 4, 6, 16, 14, 180, 180);
-                g.DrawLine(pen, 2, 15, 22, 15);
-                g.DrawLine(pen, 10, 4, 10, 15);
-                g.DrawLine(pen, 14, 4, 14, 15);
-                g.DrawLine(pen, 10, 4, 14, 4);
                 break;
 
             case AppIcon.ClipboardCheck: // lucide: clipboard-check

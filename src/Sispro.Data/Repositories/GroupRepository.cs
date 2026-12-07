@@ -65,7 +65,7 @@ public sealed class GroupRepository(SqliteConnectionFactory factory) : IGroupRep
     {
         using SqliteConnection conn = factory.OpenConnection();
         using SqliteCommand cmd = conn.CreateCommand();
-        cmd.CommandText = $"{SelectBase} WHERE LOWER(g.nombre) = LOWER($nom) LIMIT 1;";
+        cmd.CommandText = $"{SelectBase} WHERE g.nombre = $nom COLLATE NOCASE LIMIT 1;";
         cmd.Parameters.AddWithValue("$nom", nombre.Trim());
         using SqliteDataReader rdr = cmd.ExecuteReader();
         return rdr.Read() ? MapGroup(rdr) : null;

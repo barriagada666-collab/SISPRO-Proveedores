@@ -128,7 +128,7 @@ public sealed class GroupHistoryDialog : Form
 
             return
             [
-                ContextMenuHelper.Item("Copiar motivo", AppIcon.Copy, CambiasoTheme.Primary, () => Clipboard.SetText(m.Motivo), enabled: !string.IsNullOrWhiteSpace(m.Motivo)),
+                ContextMenuHelper.Item("Copiar motivo", AppIcon.Copy, CambiasoTheme.Primary, () => AppErrorHandler.TryCopyToClipboard(this, m.Motivo), enabled: !string.IsNullOrWhiteSpace(m.Motivo)),
                 ContextMenuHelper.Item("Buscar este usuario", AppIcon.Search, CambiasoTheme.Accent, () =>
                 {
                     _txtBuscar.Text = m.AliasUsuario;
