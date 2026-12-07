@@ -457,8 +457,9 @@ public sealed class AssetTreeEditorView : UserControl
         {
             info = _ctx.AssetTreeService.GetNodeInfo(node.IdActivo);
         }
-        catch
+        catch (Exception ex)
         {
+            AppErrorHandler.HandleSilent("Árbol de Activos", $"Cargar ficha del nodo #{node.IdActivo}", ex);
             info = new AssetNodeInfo { Node = node, Depth = Math.Max(1, node.Nivel), Path = _treePanel.CurrentBreadcrumb };
         }
 

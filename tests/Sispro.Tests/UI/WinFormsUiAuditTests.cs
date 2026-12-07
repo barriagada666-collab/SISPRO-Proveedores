@@ -175,6 +175,9 @@ public sealed class WinFormsUiAuditTests
             using AboutDialog aboutDlg = new(temp.Context);
             AssertAllButtonsValid(aboutDlg, "AboutDialog");
             AssertNoForbiddenTypos(aboutDlg, "AboutDialog");
+            List<Label> aboutLabels = CollectControls<Label>(aboutDlg);
+            Assert.Contains(aboutLabels, l => l.Text.Contains(Sispro.Core.AppMetadata.Version, StringComparison.Ordinal));
+            Assert.Contains(aboutLabels, l => l.Text.Contains("autocontenido", StringComparison.OrdinalIgnoreCase));
 
             WorkOrder? sampleOrder = temp.Context.WorkOrderService.GetByNumber(14752);
             Assert.NotNull(sampleOrder);
@@ -274,6 +277,26 @@ public sealed class WinFormsUiAuditTests
         });
 
         Assert.Contains(temp.Context.Audit.GetRecent(20), e => e.Accion == "ACCESO_NO_AUTORIZADO" && e.Usuario == "operador1");
+    }
+
+    [Fact]
+    public void SettingsDialog_UnauthenticatedUser_LocksPrivilegedControlsButKeepsSafeCancel()
+    {
+        using TempTestDatabase temp = new();
+        Assert.Null(temp.Context.CurrentSession);
+
+        TempTestDatabase.RunOnStaThread(() =>
+        {
+            using SettingsDialog dlg = new(temp.Context);
+            AssertAllButtonsValid(dlg, "SettingsDialog.Unauthenticated");
+            Assert.NotNull(dlg.AcceptButton);
+            Assert.NotNull(dlg.CancelButton);
+            Assert.False(dlg.BtnBackup.Enabled);
+            Assert.False(dlg.BtnImportMdb.Enabled);
+            Assert.False(dlg.BtnSave.Enabled);
+            Assert.False(dlg.BtnBrowseDb.Enabled);
+            Assert.True(dlg.TxtCompany.ReadOnly);
+        });
     }
 
     private static void AssertAllButtonsValid(Control root, string contextName)

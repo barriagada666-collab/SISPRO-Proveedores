@@ -99,7 +99,18 @@ public sealed class GroupEditorDialog : Form
         _responsibleOptions.Add(new ResponsibleOption(null, "(Sin responsable asignado)"));
         foreach (User u in userService.Search(session, new UserSearchFilter { Activo = true }))
         {
-            _responsibleOptions.Add(new ResponsibleOption(u.IdUsuario, $"{u.AliasUsuario} — {u.NombreCompleto} ({u.Nivel})"));
+            _responsibleOptions.Add(new ResponsibleOption(u.IdUsuario, $"{u.AliasUsuario} — {u.NombreCompleto} ({u.PerfilDisplay})"));
+        }
+
+        if (existing is not null && !string.IsNullOrWhiteSpace(existing.IdResponsable) &&
+            !_responsibleOptions.Any(o => string.Equals(o.IdUsuario, existing.IdResponsable, StringComparison.OrdinalIgnoreCase)))
+        {
+            User? existingResp = userService.Search(session, new UserSearchFilter())
+                .FirstOrDefault(u => string.Equals(u.IdUsuario, existing.IdResponsable, StringComparison.OrdinalIgnoreCase));
+            if (existingResp is not null)
+            {
+                _responsibleOptions.Add(new ResponsibleOption(existingResp.IdUsuario, $"{existingResp.AliasUsuario} — {existingResp.NombreCompleto} ({existingResp.PerfilDisplay}, Inactivo)"));
+            }
         }
 
         _cmbResponsable = new ComboBox

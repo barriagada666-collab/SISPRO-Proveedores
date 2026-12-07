@@ -35,8 +35,7 @@ public sealed class SystemConfigService
         CompanyRut = src.CompanyRut,
         CompanyDepartment = src.CompanyDepartment,
         CompanyAddress = src.CompanyAddress,
-        CompanyCity = src.CompanyCity,
-        LegacyAccessTreePath = src.LegacyAccessTreePath
+        CompanyCity = src.CompanyCity
     };
 
     /// <summary>
@@ -121,14 +120,22 @@ public sealed class SystemConfigService
     /// </summary>
     public void RevertTemporaryConfiguration(UserSession? session)
     {
-        AuthService.EnsureAdministrator(session, _ctx.Users, _ctx.Audit, "Configuración", "Revertir configuración temporal");
         if (!HasTemporaryChanges || _persistedSnapshot is null)
         {
+            AuthService.EnsureAdministrator(session, _ctx.Users, _ctx.Audit, "Configuración", "Revertir configuración temporal");
             return;
         }
 
         AppSettings original = CloneSettings(_persistedSnapshot);
         bool dbChanged = !string.Equals(_ctx.Settings.DatabasePath, original.DatabasePath, StringComparison.OrdinalIgnoreCase);
+
+        // Validar contra la BD actualmente activa solo si no fue reemplazada temporalmente;
+        // si se cambió a una BD temporal que no contiene al usuario actual, validar contra la BD persistida original.
+        IUserRepository adminLookupRepo = dbChanged
+            ? new Data.Repositories.UserRepository(new Data.Database.SqliteConnectionFactory(original.DatabasePath))
+            : _ctx.Users;
+        AuthService.EnsureAdministrator(session, adminLookupRepo, _ctx.Audit, "Configuración", "Revertir configuración temporal");
+
         if (dbChanged)
         {
             _ctx.SwitchDatabaseTemporary(original.DatabasePath, original);
@@ -163,7 +170,7 @@ public sealed class SystemConfigService
 
         if (dbChanged)
         {
-            _ctx.ReloadDatabase(normalized.DatabasePath, preserveProvidedCompanySettings: true);
+            _ctx.ReloadDatabase(normalized.DatabasePath, preserveProvidedCompanySettings: true, suppressNotifications: true);
         }
         else
         {
@@ -210,8 +217,7 @@ public sealed class SystemConfigService
             CompanyRut = string.IsNullOrEmpty(rawRut) ? string.Empty : RutValidator.Format(rawRut),
             CompanyDepartment = (src.CompanyDepartment ?? string.Empty).Trim(),
             CompanyAddress = (src.CompanyAddress ?? string.Empty).Trim(),
-            CompanyCity = string.IsNullOrWhiteSpace(src.CompanyCity) ? "VALPARAÍSO" : src.CompanyCity.Trim(),
-            LegacyAccessTreePath = (src.LegacyAccessTreePath ?? string.Empty).Trim()
+            CompanyCity = string.IsNullOrWhiteSpace(src.CompanyCity) ? "VALPARAÍSO" : src.CompanyCity.Trim()
         };
     }
 

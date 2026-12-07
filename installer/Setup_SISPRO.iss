@@ -1,6 +1,6 @@
 #define MyAppName "SISPRO — Gestión de Proveedores y Órdenes de Trabajo"
 #define MyAppShortName "SISPRO"
-#define MyAppVersion "4.6.3"
+#define MyAppVersion "4.7.0"
 #define MyAppPublisher "Cambiaso Hnos S.A.C."
 #define MyAppExeName "SISPRO.exe"
 #define MyAppURL "https://github.com/barriagada666-collab/SISPRO-Proveedores"
@@ -15,8 +15,8 @@ AppPublisherURL={#MyAppURL}
 AppSupportURL={#MyAppURL}/issues
 AppUpdatesURL={#MyAppURL}/releases
 AppCopyright=Copyright © 2026 {#MyAppPublisher} — Departamento Mantención
-AppComments=Sistema corporativo de gestión de proveedores, órdenes de trabajo externas e internas, estados, activos, configuración centralizada y usuarios (.NET 10).
-DefaultDirName=C:\Temp
+AppComments=Sistema corporativo Zero Dependencias de gestión de proveedores, órdenes de trabajo, activos, configuración centralizada y usuarios (.NET 10).
+DefaultDirName=C:\temp\
 DisableDirPage=no
 DirExistsWarning=no
 UsePreviousAppDir=yes
@@ -44,7 +44,7 @@ RestartApplications=no
 VersionInfoVersion={#MyAppVersion}.0
 VersionInfoCompany={#MyAppPublisher}
 VersionInfoProductName={#MyAppShortName}
-VersionInfoDescription=Instalador Corporativo de SISPRO v{#MyAppVersion} (.NET 10)
+VersionInfoDescription=Instalador Corporativo Zero Dependencias de SISPRO v{#MyAppVersion} (.NET 10)
 VersionInfoCopyright=Copyright © 2026 {#MyAppPublisher} — Departamento Mantención
 
 [Languages]
@@ -52,13 +52,17 @@ Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"
 
 [Messages]
 WelcomeLabel1=Bienvenido al Asistente de Instalación de [name]
-WelcomeLabel2=Este asistente instalará [name/ver] en su equipo.%n%nDesarrollado para Cambiaso Hnos S.A.C. — Departamento Mantención.%nRuta predeterminada: C:\Temp (modificable durante la instalación).%n%nIncluye gestión integral de órdenes de trabajo externas e internas, 6 estados configurables con clic derecho, selección dinámica de columnas a exportar con ajuste completo de textos (Excel, PDF, Word, CSV), visibilidad de valor neto, mantenedores y configuración centralizada en BD, importación Access (.mdb), firmas digitales, árbol de activos y control RBAC.%n%nLas actualizaciones preservan íntegramente su base de datos sispro.db.
+WelcomeLabel2=Este asistente instalará [name/ver] en su equipo.%n%nDesarrollado para Cambiaso Hnos S.A.C. — Departamento Mantención.%nRuta predeterminada: C:\temp\ (modificable y validada automáticamente durante la instalación).%n%nPaquete autocontenido Zero Dependencias (.NET 10): no requiere descargas adicionales ni componentes externos.%n%nLas actualizaciones preservan íntegramente su base de datos Data\sispro.db.
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
+[Dirs]
+Name: "{app}\Data"
+Name: "{app}\Logs"
+
 [Files]
-Source: "..\publish\win-x64\*"; DestDir: "{app}"; Excludes: "Data\sispro.db"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\publish\win-x64\*"; DestDir: "{app}"; Excludes: "Data\sispro.db,portable.mode,*.pdb,*.xml"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\publish\win-x64\Data\sispro.db"; DestDir: "{app}\Data"; Flags: onlyifdoesntexist uninsneveruninstall
 
 [Icons]
@@ -68,3 +72,31 @@ Name: "{autodesktop}\{#MyAppShortName}"; Filename: "{app}\{#MyAppExeName}"; Icon
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppShortName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
+
+[Code]
+function NextButtonClick(CurPageID: Integer): Boolean;
+var
+  TargetDir: String;
+  ProbeFile: String;
+begin
+  Result := True;
+  if CurPageID = wpSelectDir then
+  begin
+    TargetDir := RemoveBackslashUnlessRoot(WizardDirValue);
+    if not ForceDirectories(TargetDir) then
+    begin
+      MsgBox('No se pudo crear la carpeta de instalación seleccionada:' + #13#10 + TargetDir + #13#10#13#10 + 'Seleccione otra carpeta con permisos de escritura.', mbError, MB_OK);
+      Result := False;
+      Exit;
+    end;
+
+    ProbeFile := AddBackslash(TargetDir) + '.sispro_write_probe.tmp';
+    if not SaveStringToFile(ProbeFile, 'ok', False) then
+    begin
+      MsgBox('La carpeta seleccionada no tiene permisos de escritura:' + #13#10 + TargetDir + #13#10#13#10 + 'Seleccione una carpeta accesible (ej. C:\temp\) antes de continuar.', mbError, MB_OK);
+      Result := False;
+      Exit;
+    end;
+    DeleteFile(ProbeFile);
+  end;
+end;

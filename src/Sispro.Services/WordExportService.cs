@@ -32,12 +32,12 @@ public sealed class WordExportService(AppSettings settings)
     {
         ArgumentNullException.ThrowIfNull(report);
         ArgumentException.ThrowIfNullOrWhiteSpace(outputPath);
-
-        string? dir = Path.GetDirectoryName(outputPath);
-        if (!string.IsNullOrEmpty(dir))
+        if (report.Columns.Count == 0)
         {
-            Directory.CreateDirectory(dir);
+            throw new InvalidOperationException("Debe seleccionar al menos una columna para generar el reporte Word.");
         }
+
+        ExportSanitizer.EnsureOutputDirectory(outputPath);
 
         string assetsDir = assetsDirectory ?? Path.Combine(AppContext.BaseDirectory, "Assets");
         string logoPath = Path.Combine(assetsDir, "logo_cambiaso.png");
@@ -51,21 +51,26 @@ public sealed class WordExportService(AppSettings settings)
         AppendCorporateBanner(mainPart, body, report.Title, report.Subtitle, report.FilterSummary, report.Rows.Count, logoPath);
 
         // 2. Tabla de datos con anchos proporcionales inteligentes y ajuste completo de texto (sin recortes)
-        Table table = CreateStyledTable(fixedLayout: true);
         int[] colWidthPcts = ComputeProportionalWidthPcts(report.Columns, report.Rows);
+        Table table = CreateStyledTable(fixedLayout: true);
+        int pageContentTwips = report.Landscape ? 14_400 : 10_800;
+        table.Append(CreateTableGrid(colWidthPcts, pageContentTwips));
 
         // Encabezado repetible
         TableRow headerRow = new(new TableRowProperties(new TableHeader(), new CantSplit()));
         for (int c = 0; c < report.Columns.Count; c++)
         {
             ExportColumn col = report.Columns[c];
+            JustificationValues hdrAlign = col.Kind is ExportColumnKind.Integer or ExportColumnKind.Decimal or ExportColumnKind.Currency
+                ? JustificationValues.Right
+                : JustificationValues.Left;
             headerRow.Append(CreateCellWithWidth(
                 col.Header,
                 PrimaryHex,
                 "FFFFFF",
                 bold: true,
                 fontSizeHalfPt: "17",
-                JustificationValues.Left,
+                hdrAlign,
                 colWidthPcts[c].ToString(CultureInfo.InvariantCulture),
                 TableVerticalAlignmentValues.Center));
         }
@@ -148,11 +153,8 @@ public sealed class WordExportService(AppSettings settings)
         string? assetsDirectory = null)
     {
         ArgumentNullException.ThrowIfNull(order);
-        string? dir = Path.GetDirectoryName(outputPath);
-        if (!string.IsNullOrEmpty(dir))
-        {
-            Directory.CreateDirectory(dir);
-        }
+        ArgumentException.ThrowIfNullOrWhiteSpace(outputPath);
+        ExportSanitizer.EnsureOutputDirectory(outputPath);
 
         string assetsDir = assetsDirectory ?? Path.Combine(AppContext.BaseDirectory, "Assets");
         string logoPath = Path.Combine(assetsDir, "logo_cambiaso.png");
@@ -164,8 +166,11 @@ public sealed class WordExportService(AppSettings settings)
 
         AppendWorkOrderBanner(mainPart, body, order, logoPath);
 
+        const int portraitContentTwips = 10_346;
+
         // Datos Proveedor y Solicitante
         Table infoTable = CreateStyledTable();
+        infoTable.Append(CreateTableGrid([2500, 2500], portraitContentTwips));
         infoTable.Append(new TableRow(
             CreateCellWithWidth("DATOS DEL PROVEEDOR", PrimaryHex, "FFFFFF", true, "17", JustificationValues.Left, "2500"),
             CreateCellWithWidth("DATOS DEL SOLICITANTE", PrimaryHex, "FFFFFF", true, "17", JustificationValues.Left, "2500")));
@@ -181,6 +186,7 @@ public sealed class WordExportService(AppSettings settings)
 
         // Detalle de trabajos (3 columnas: Ítem, Cant., Detalle)
         Table itemsTable = CreateStyledTable();
+        itemsTable.Append(CreateTableGrid([450, 550, 4000], portraitContentTwips));
         itemsTable.Append(new TableRow(
             new TableRowProperties(new TableHeader()),
             CreateCellWithWidth("Ítem", PrimaryHex, "FFFFFF", true, "17", JustificationValues.Center, "450"),
@@ -192,6 +198,7 @@ public sealed class WordExportService(AppSettings settings)
         {
             string? bg = idx % 2 == 0 ? ZebraHex : null;
             itemsTable.Append(new TableRow(
+                new TableRowProperties(new CantSplit()),
                 CreateCellWithWidth(idx.ToString(CultureInfo.InvariantCulture), bg, TextHex, false, "17", JustificationValues.Center, "450"),
                 CreateCellWithWidth(d.Cantidad.ToString(CultureInfo.InvariantCulture), bg, TextHex, false, "17", JustificationValues.Center, "550"),
                 CreateCellWithWidth(d.Descripcion, bg, TextHex, false, "17", JustificationValues.Left, "4000")));
@@ -203,6 +210,7 @@ public sealed class WordExportService(AppSettings settings)
 
         // Bloque de Observaciones y (condicionalmente) Valor Neto destacado
         Table summaryTable = CreateStyledTable();
+        summaryTable.Append(CreateTableGrid(order.MostrarValorNeto ? [3500, 1500] : [5000], portraitContentTwips));
         string obsText = string.IsNullOrWhiteSpace(order.Observacion) ? "Sin observaciones." : order.Observacion;
         if (order.MostrarValorNeto)
         {
@@ -231,13 +239,23 @@ public sealed class WordExportService(AppSettings settings)
                     new InsideHorizontalBorder { Val = BorderValues.None },
                     new InsideVerticalBorder { Val = BorderValues.None })));
 
-            string cellPct = (5000 / slots.Count).ToString(CultureInfo.InvariantCulture);
+            int[] sigPcts = slots.Count switch
+            {
+                1 => [5000],
+                2 => [2500, 2500],
+                _ => [1667, 1667, 1666]
+            };
+            sigTable.Append(CreateTableGrid(sigPcts, portraitContentTwips));
+
             long imgCx = slots.Count == 3 ? 980_000 : 1_120_000;
             long imgCy = slots.Count == 3 ? 520_000 : 620_000;
             TableRow sigRow = new();
 
+            int slotIdx = 0;
             foreach (WorkOrderSignatureSlot slot in slots)
             {
+                string cellPct = sigPcts[slotIdx].ToString(CultureInfo.InvariantCulture);
+                slotIdx++;
                 TableCell cell = new(new TableCellProperties(
                     new TableCellWidth { Width = cellPct, Type = TableWidthUnitValues.Pct },
                     new TableCellVerticalAlignment { Val = TableVerticalAlignmentValues.Bottom }));
@@ -248,7 +266,7 @@ public sealed class WordExportService(AppSettings settings)
                 }
                 else if (slot.ImageBytes is { Length: > 0 })
                 {
-                    cell.Append(CreateImageParagraphFromBytes(mainPart, slot.ImageBytes, ImagePartType.Png, "firma_tecnico.png", imgCx, imgCy, JustificationValues.Center));
+                    cell.Append(CreateImageParagraphFromBytes(mainPart, slot.ImageBytes, ImagePartType.Png, $"firma_slot_{slotIdx}.png", imgCx, imgCy, JustificationValues.Center));
                 }
 
                 cell.Append(CreateStyledParagraph("______________________", TextHex, "16", false, "100", JustificationValues.Center));
@@ -280,6 +298,7 @@ public sealed class WordExportService(AppSettings settings)
 
         TableRow tr = new();
         bool hasLogo = File.Exists(logoPath);
+        banner.Append(CreateTableGrid(hasLogo ? [1150, 2450, 1400] : [3600, 1400], 10_346));
         if (hasLogo)
         {
             TableCell logoCell = new(new TableCellProperties(
@@ -305,7 +324,7 @@ public sealed class WordExportService(AppSettings settings)
                 new LeftMargin { Width = "120", Type = TableWidthUnitValues.Dxa },
                 new RightMargin { Width = "120", Type = TableWidthUnitValues.Dxa })));
 
-        textCell.Append(CreateStyledParagraph("ORDEN DE TRABAJO EXTERNA", "FFFFFF", "26", bold: true, spaceBefore: "0"));
+        textCell.Append(CreateStyledParagraph(ExportSanitizer.GetWorkOrderDocumentTitle(order), "FFFFFF", "26", bold: true, spaceBefore: "0"));
         textCell.Append(CreateStyledParagraph($"{settings.CompanyDepartment} · RUT {settings.CompanyRut}", GoldHex, "17", bold: false, spaceBefore: "35"));
         textCell.Append(CreateStyledParagraph($"Fecha OT: {order.FechaOt:dd-MM-yyyy}", "D4E3EE", "17", bold: false, spaceBefore: "35"));
         tr.Append(textCell);
@@ -321,7 +340,7 @@ public sealed class WordExportService(AppSettings settings)
                 new BottomMargin { Width = "90", Type = TableWidthUnitValues.Dxa },
                 new LeftMargin { Width = "100", Type = TableWidthUnitValues.Dxa },
                 new RightMargin { Width = "100", Type = TableWidthUnitValues.Dxa })));
-        badgeCell.Append(CreateStyledParagraph("OT EXTERNA N°", PrimaryDarkHex, "16", bold: true, spaceBefore: "0", JustificationValues.Center));
+        badgeCell.Append(CreateStyledParagraph(ExportSanitizer.GetWorkOrderBadgeTitle(order), PrimaryDarkHex, "16", bold: true, spaceBefore: "0", JustificationValues.Center));
         badgeCell.Append(CreateStyledParagraph(order.NumeroOt.ToString("D6", CultureInfo.InvariantCulture), PrimaryDarkHex, "44", bold: true, spaceBefore: "20", JustificationValues.Center));
         tr.Append(badgeCell);
 
@@ -484,13 +503,13 @@ public sealed class WordExportService(AppSettings settings)
                 new Justification { Val = JustificationValues.Right },
                 new ParagraphBorders(new TopBorder { Val = BorderValues.Single, Color = BorderHex, Size = 4 })),
             CreateRun($"SISPRO — {settings.CompanyName} · {settings.CompanyDepartment}   |   Página ", MutedHex, "15", false),
-            new Run(new FieldChar { FieldCharType = FieldCharValues.Begin }),
-            new Run(new FieldCode(" PAGE ") { Space = SpaceProcessingModeValues.Preserve }),
-            new Run(new FieldChar { FieldCharType = FieldCharValues.End }),
+            CreateStyledFieldRun(FieldCharValues.Begin),
+            new Run(CreateFooterRunProperties(), new FieldCode(" PAGE ") { Space = SpaceProcessingModeValues.Preserve }),
+            CreateStyledFieldRun(FieldCharValues.End),
             CreateRun(" de ", MutedHex, "15", false),
-            new Run(new FieldChar { FieldCharType = FieldCharValues.Begin }),
-            new Run(new FieldCode(" NUMPAGES ") { Space = SpaceProcessingModeValues.Preserve }),
-            new Run(new FieldChar { FieldCharType = FieldCharValues.End }));
+            CreateStyledFieldRun(FieldCharValues.Begin),
+            new Run(CreateFooterRunProperties(), new FieldCode(" NUMPAGES ") { Space = SpaceProcessingModeValues.Preserve }),
+            CreateStyledFieldRun(FieldCharValues.End));
         footer.Append(p);
         footerPart.Footer = footer;
 
@@ -525,6 +544,26 @@ public sealed class WordExportService(AppSettings settings)
 
         return new Table(props);
     }
+
+    private static TableGrid CreateTableGrid(int[] colWidthPcts, int totalContentTwips)
+    {
+        TableGrid grid = new();
+        foreach (int pct in colWidthPcts)
+        {
+            int twips = Math.Max(420, (int)Math.Round(totalContentTwips * (pct / 5000.0)));
+            grid.Append(new GridColumn { Width = twips.ToString(CultureInfo.InvariantCulture) });
+        }
+
+        return grid;
+    }
+
+    private static RunProperties CreateFooterRunProperties() => new(
+        new RunFonts { Ascii = "Segoe UI", HighAnsi = "Segoe UI", ComplexScript = "Segoe UI" },
+        new DocumentFormat.OpenXml.Wordprocessing.Color { Val = MutedHex },
+        new FontSize { Val = "15" });
+
+    private static Run CreateStyledFieldRun(FieldCharValues kind) =>
+        new(CreateFooterRunProperties(), new FieldChar { FieldCharType = kind });
 
     private static TableCell CreateCell(
         string text,

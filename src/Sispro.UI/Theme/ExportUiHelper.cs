@@ -128,7 +128,7 @@ public static class ExportUiHelper
         }
         catch (Exception ex)
         {
-            CambiasoTheme.ShowError(owner, $"No se pudo exportar la selección de OTs: {ex.Message}");
+            AppErrorHandler.Handle(owner, "Exportación", "Exportar selección de órdenes de trabajo", ex);
         }
     }
 
@@ -195,7 +195,7 @@ public static class ExportUiHelper
         }
         catch (Exception ex)
         {
-            CambiasoTheme.ShowError(owner, $"No se pudo exportar el archivo: {ex.Message}");
+            AppErrorHandler.Handle(owner, "Exportación", "Exportar reporte", ex);
         }
     }
 
@@ -226,7 +226,7 @@ public static class ExportUiHelper
         }
         catch (Exception ex)
         {
-            CambiasoTheme.ShowError(owner, $"No se pudo exportar la OT: {ex.Message}");
+            AppErrorHandler.Handle(owner, "Exportación", "Exportar orden de trabajo", ex);
         }
     }
 
@@ -267,7 +267,7 @@ public static class ExportUiHelper
         }
         catch (Exception ex)
         {
-            CambiasoTheme.ShowWarning(owner, $"No se pudo abrir la vista previa de la OT: {ex.Message}");
+            AppErrorHandler.Handle(owner, "Impresión", "Abrir vista previa de la orden de trabajo", ex);
         }
     }
 

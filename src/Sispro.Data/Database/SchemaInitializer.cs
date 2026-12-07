@@ -462,7 +462,9 @@ public static class SchemaInitializer
     private static void EnsurePerformanceIndexes(SqliteConnection conn)
     {
         ExecuteNonQuery(conn, "CREATE INDEX IF NOT EXISTS IX_OT_FechaDesc_IdDesc ON OrdenesTrabajo(fecha_ot DESC, id_ot DESC);");
+        ExecuteNonQuery(conn, "CREATE INDEX IF NOT EXISTS IX_OT_Estado_FechaDesc ON OrdenesTrabajo(estado, fecha_ot DESC, id_ot DESC);");
         ExecuteNonQuery(conn, "CREATE INDEX IF NOT EXISTS IX_AuditLog_FechaDesc_IdDesc ON AuditLog(fecha_utc DESC, id_log DESC);");
+        ExecuteNonQuery(conn, "CREATE INDEX IF NOT EXISTS IX_AuditLog_Modulo_FechaDesc ON AuditLog(modulo COLLATE NOCASE, fecha_utc DESC, id_log DESC);");
     }
 
     private static void ExecuteNonQuery(SqliteConnection conn, string sql)
@@ -517,16 +519,17 @@ public static class SchemaInitializer
                 m1_ot, tab_0_1_ingreso_ot, tab_0_2_busqueda_ot, tab_0_3_impresion_ot,
                 m3_mantenedor, m4_usuarios, tab_2_0_ingreso_us, tab_2_1_listado_us
             ) VALUES
-            (1, 'Usuario', 'Operación estándar de Órdenes de Trabajo (ingreso, búsqueda e impresión).', 1, 1, 1, 1, 1, 1, 0, 0, 0, 0),
-            (2, 'Supervisor', 'Supervisión operativa de Órdenes de Trabajo Externas.', 1, 1, 1, 1, 1, 1, 0, 0, 0, 0),
-            (3, 'Jefatura', 'Jefatura de Mantención con acceso completo a Órdenes de Trabajo y Mantenedores.', 1, 1, 1, 1, 1, 1, 1, 0, 0, 0),
-            (4, 'Administrador', 'Control total del sistema, usuarios, perfiles, mantenedores y árbol de activos.', 1, 1, 1, 1, 1, 1, 1, 1, 1, 1);
+            (1, 'Usuario', 'Operación estándar de Órdenes de Trabajo (ingreso y búsqueda).', 1, 1, 1, 1, 1, 0, 0, 0, 0, 0),
+            (2, 'Supervisor', 'Supervisión operativa de Órdenes de Trabajo Externas.', 1, 1, 1, 1, 1, 0, 0, 0, 0, 0),
+            (3, 'Jefatura', 'Jefatura de Mantención con acceso completo a Órdenes de Trabajo y Mantenedores.', 1, 1, 1, 1, 1, 0, 1, 0, 0, 0),
+            (4, 'Administrador', 'Control total del sistema, usuarios, perfiles, mantenedores y árbol de activos.', 1, 1, 1, 1, 1, 0, 1, 1, 1, 1);
 
             UPDATE Niveles
             SET es_sistema = 1,
                 activo = 1,
+                tab_0_3_impresion_ot = 0,
                 descripcion = CASE
-                    WHEN COALESCE(descripcion, '') = '' AND id_nivel = 1 THEN 'Operación estándar de Órdenes de Trabajo (ingreso, búsqueda e impresión).'
+                    WHEN (COALESCE(descripcion, '') = '' OR descripcion LIKE '%impresión%') AND id_nivel = 1 THEN 'Operación estándar de Órdenes de Trabajo (ingreso y búsqueda).'
                     WHEN COALESCE(descripcion, '') = '' AND id_nivel = 2 THEN 'Supervisión operativa de Órdenes de Trabajo Externas.'
                     WHEN COALESCE(descripcion, '') = '' AND id_nivel = 3 THEN 'Jefatura de Mantención con acceso completo a Órdenes de Trabajo y Mantenedores.'
                     WHEN COALESCE(descripcion, '') = '' AND id_nivel = 4 THEN 'Control total del sistema, usuarios, perfiles, mantenedores y árbol de activos.'
@@ -536,11 +539,11 @@ public static class SchemaInitializer
 
             UPDATE Niveles
             SET m3_mantenedor = 1,
-                m1_ot = 1, tab_0_1_ingreso_ot = 1, tab_0_2_busqueda_ot = 1, tab_0_3_impresion_ot = 1
+                m1_ot = 1, tab_0_1_ingreso_ot = 1, tab_0_2_busqueda_ot = 1, tab_0_3_impresion_ot = 0
             WHERE id_nivel = 3 AND es_sistema = 1;
 
             UPDATE Niveles
-            SET m1_ot = 1, tab_0_1_ingreso_ot = 1, tab_0_2_busqueda_ot = 1, tab_0_3_impresion_ot = 1,
+            SET m1_ot = 1, tab_0_1_ingreso_ot = 1, tab_0_2_busqueda_ot = 1, tab_0_3_impresion_ot = 0,
                 m3_mantenedor = 1, m4_usuarios = 1, tab_2_0_ingreso_us = 1, tab_2_1_listado_us = 1
             WHERE id_nivel = 4;
             """);

@@ -84,19 +84,23 @@ jobs:
           }
 
           $setupExe = "installer/Output/SISPRO_Setup_v${appVer}_win-x64.exe"
+          $portableZip = "installer/Output/SISPRO_Portable_v${appVer}_win-x64.zip"
           $checksumTxt = "installer/Output/checksums_sha256.txt"
           if (-not (Test-Path $setupExe)) { throw "Falta el instalador '$setupExe'." }
+          if (-not (Test-Path $portableZip)) { throw "Falta el paquete portable '$portableZip'." }
           if (-not (Test-Path $checksumTxt)) { throw "Falta '$checksumTxt'." }
 
-          $sha = (Get-FileHash $setupExe -Algorithm SHA256).Hash
-          $sizeBytes = (Get-Item $setupExe).Length
+          $setupSha = (Get-FileHash $setupExe -Algorithm SHA256).Hash.ToLowerInvariant()
+          $setupBytes = (Get-Item $setupExe).Length
+          $portableSha = (Get-FileHash $portableZip -Algorithm SHA256).Hash.ToLowerInvariant()
+          $portableBytes = (Get-Item $portableZip).Length
           $notesFile = "docs/INFORME_ENTREGA_${tagName}.md"
           $notesPath = "$env:RUNNER_TEMP\release_notes.md"
 
           if (Test-Path $notesFile) {
             $baseNotes = Get-Content $notesFile -Raw -Encoding UTF8
           } else {
-            $baseNotes = "## SISPRO $tagName (.NET 10)`n`nInstalador corporativo autocontenido para Windows x64."
+            $baseNotes = "## SISPRO $tagName (.NET 10 — Zero Dependencias)`n`nInstalador corporativo y edición portable autocontenida para Windows x64."
           }
 
           $notesLines = @(
@@ -105,8 +109,10 @@ jobs:
             "---",
             "",
             "### Artefactos Publicados ($tagName)",
-            "- **Instalador:** ``SISPRO_Setup_v${appVer}_win-x64.exe`` ($sizeBytes bytes)",
-            "- **SHA-256:** ``$sha``"
+            "- **Instalador Inno Setup 7 (ruta predeterminada ``C:\temp\``):** ``SISPRO_Setup_v${appVer}_win-x64.exe`` ($setupBytes bytes)",
+            "  - SHA-256: ``$setupSha``",
+            "- **Edición Portable Zero Dependencias (ZIP):** ``SISPRO_Portable_v${appVer}_win-x64.zip`` ($portableBytes bytes)",
+            "  - SHA-256: ``$portableSha``"
           )
           ($notesLines -join "`n") | Set-Content -Path $notesPath -Encoding UTF8
 
@@ -117,8 +123,8 @@ jobs:
           $ErrorActionPreference = $prevEap
 
           if ($releaseExists) {
-            gh release edit $tagName --title "SISPRO $tagName (.NET 10) — Instalador Corporativo" --notes-file $notesPath
-            gh release upload $tagName $setupExe $checksumTxt --clobber
+            gh release edit $tagName --title "SISPRO $tagName (.NET 10) — Instalador y Edición Portable" --notes-file $notesPath
+            gh release upload $tagName $setupExe $portableZip $checksumTxt --clobber
           } else {
-            gh release create $tagName $setupExe $checksumTxt --title "SISPRO $tagName (.NET 10) — Instalador Corporativo" --notes-file $notesPath --target $env:GITHUB_SHA
+            gh release create $tagName $setupExe $portableZip $checksumTxt --title "SISPRO $tagName (.NET 10) — Instalador y Edición Portable" --notes-file $notesPath --target $env:GITHUB_SHA
           }

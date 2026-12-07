@@ -421,19 +421,24 @@ public sealed class SignatureManagerControl : UserControl
 
     private void OnCellFormatting(object? sender, DataGridViewCellFormattingEventArgs e)
     {
+        if (e.ColumnIndex < 0 || e.ColumnIndex >= GridSignatures.Columns.Count)
+        {
+            return;
+        }
+
         Requester? r = GridBindingHelper.GetRowSource<Requester>(GridSignatures, e.RowIndex);
         if (r is null || e.CellStyle is null)
         {
             return;
         }
 
-        // Columna Formato (index 4 con checkbox col 0) y Estado (index 8)
-        if (e.ColumnIndex == 4)
+        string propName = GridSignatures.Columns[e.ColumnIndex].DataPropertyName;
+        if (string.Equals(propName, nameof(SignatureGridRow.Formato), StringComparison.Ordinal))
         {
             e.CellStyle.Font = CambiasoTheme.LabelFont;
             e.CellStyle.ForeColor = r.TieneFirma ? CambiasoTheme.Success : CambiasoTheme.TextMuted;
         }
-        else if (e.ColumnIndex == 8)
+        else if (string.Equals(propName, nameof(SignatureGridRow.Estado), StringComparison.Ordinal))
         {
             e.CellStyle.Font = CambiasoTheme.LabelFont;
             e.CellStyle.ForeColor = r.Activo ? CambiasoTheme.Success : CambiasoTheme.Danger;
@@ -462,14 +467,30 @@ public sealed class SignatureManagerControl : UserControl
     private void BuildLayout()
     {
         TableLayoutPanel root = new() { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, Padding = new Padding(4) };
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 44));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
+        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
-        FlowLayoutPanel actionBar = new() { Dock = DockStyle.Fill, WrapContents = false, Padding = new Padding(2, 4, 2, 2) };
+        FlowLayoutPanel actionBar = new()
+        {
+            Dock = DockStyle.Fill,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            WrapContents = true,
+            Margin = Padding.Empty,
+            Padding = new Padding(2, 4, 2, 2)
+        };
         actionBar.Controls.AddRange([BtnAttachReplace, BtnInspectOts, BtnReassign, BtnDeactivateSelected, BtnDeleteSelected, BtnClearSelection, BtnRefresh]);
 
-        FlowLayoutPanel filterBar = new() { Dock = DockStyle.Fill, WrapContents = false, Padding = new Padding(2, 4, 2, 2) };
+        FlowLayoutPanel filterBar = new()
+        {
+            Dock = DockStyle.Fill,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            WrapContents = true,
+            Margin = Padding.Empty,
+            Padding = new Padding(2, 4, 2, 2)
+        };
         filterBar.Controls.AddRange([
             ChkSelectAllVisible,
             LblSelectedCount,

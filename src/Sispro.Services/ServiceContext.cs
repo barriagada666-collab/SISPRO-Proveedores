@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Sispro.Core.Diagnostics;
 using Sispro.Core.Dtos;
 using Sispro.Core.Interfaces;
 using Sispro.Data.Database;
@@ -10,8 +11,7 @@ public sealed class AppSettingsStore
 {
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
 
-    public static string DefaultSettingsFilePath =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Cambiaso", "SISPRO", "settings.json");
+    public static string DefaultSettingsFilePath => AppRuntimePaths.SettingsFilePath;
 
     public static AppSettings Load(string? settingsPath = null)
     {
@@ -29,9 +29,9 @@ public sealed class AppSettingsStore
                     settings = loaded;
                 }
             }
-            catch
+            catch (Exception ex)
             {
-                // Fallback to defaults if config file is corrupted
+                AppLogger.Warn("Configuración", $"No se pudo leer '{path}'; se aplicarán parámetros predeterminados.", ex);
             }
         }
 
@@ -58,10 +58,33 @@ public sealed class AppSettingsStore
 
     public static string ResolveDefaultDatabasePath()
     {
-        string baseDir = AppContext.BaseDirectory;
+        string baseDir = AppRuntimePaths.BaseDirectory;
+        string targetDb = AppRuntimePaths.DefaultDatabasePath;
+        if (AppRuntimePaths.IsPortable)
+        {
+            string? portableDataDir = Path.GetDirectoryName(targetDb);
+            if (!string.IsNullOrEmpty(portableDataDir))
+            {
+                Directory.CreateDirectory(portableDataDir);
+            }
+
+            if (File.Exists(targetDb))
+            {
+                return targetDb;
+            }
+
+            string repoSeedPortable = Path.GetFullPath(Path.Combine(baseDir, "..", "..", "..", "..", "..", "data", "sispro.db"));
+            if (File.Exists(repoSeedPortable))
+            {
+                File.Copy(repoSeedPortable, targetDb, overwrite: false);
+            }
+
+            return targetDb;
+        }
+
         string[] candidates =
         [
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Cambiaso", "SISPRO", "sispro.db"),
+            targetDb,
             Path.Combine(baseDir, "Data", "sispro.db"),
             Path.GetFullPath(Path.Combine(baseDir, "..", "..", "..", "..", "..", "data", "sispro.db"))
         ];
@@ -165,7 +188,7 @@ public sealed class SisproApplicationContext : IDisposable
         MdbImportService = new MdbImportService(ConnectionFactory, Providers, Requesters, Audit, MdbTableReader, SyncHub, Users);
     }
 
-    public void ReloadDatabase(string newDatabasePath, bool preserveProvidedCompanySettings = false)
+    public void ReloadDatabase(string newDatabasePath, bool preserveProvidedCompanySettings = false, bool suppressNotifications = false)
     {
         Settings.DatabasePath = newDatabasePath;
         AppSettingsStore.Save(Settings);
@@ -176,8 +199,11 @@ public sealed class SisproApplicationContext : IDisposable
             SystemConfigService.LoadFromDatabaseIntoSettings(Settings);
         }
 
-        SyncHub.Publish(Sispro.Core.Enums.DataChangeKind.All, "RECARGAR_BASE_DATOS");
-        NotifyConfigurationChanged(isTemporary: false);
+        if (!suppressNotifications)
+        {
+            SyncHub.Publish(Sispro.Core.Enums.DataChangeKind.All, "RECARGAR_BASE_DATOS");
+            NotifyConfigurationChanged(isTemporary: false);
+        }
     }
 
     internal void SwitchDatabaseTemporary(string temporaryDatabasePath, AppSettings temporaryValues)

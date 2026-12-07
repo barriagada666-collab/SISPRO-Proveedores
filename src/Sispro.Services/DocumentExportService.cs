@@ -157,7 +157,7 @@ public sealed class DocumentExportService(
         WorkOrderExportField.Detalle => new(isSearchList ? "Detalle del Trabajo" : "Detalle", ExportColumnKind.Text, 2.65),
         WorkOrderExportField.RutaActivo => new(isSearchList ? "Ruta de Activo" : "Activo", ExportColumnKind.Text, 1.55),
         WorkOrderExportField.Observacion => new("Observaciones", ExportColumnKind.Text, 1.50),
-        WorkOrderExportField.ValorNeto => new("Valor Neto", ExportColumnKind.Currency, 0.98, SumInFooter: true),
+        WorkOrderExportField.ValorNeto => new("Valor Neto", ExportColumnKind.Currency, 0.98, SumInFooter: !isSearchList),
         WorkOrderExportField.Estado => new("Estado", ExportColumnKind.Text, 0.82),
         WorkOrderExportField.Firmas => new("Firmas", ExportColumnKind.Text, 1.25),
         _ => new(field.ToString(), ExportColumnKind.Text, 1.0)

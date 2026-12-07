@@ -9,11 +9,11 @@
     la base SQLite normalizada, indexada y validada con PRAGMA integrity_check y foreign_key_check.
 #>
 param(
-    [string]$OtProvMdb = "D:\archivos qlabel\Proveedores\OT_PROV.mdb",
-    [string]$MantencionMdb = "D:\archivos qlabel\Proveedores\BD MANTENCION.mdb",
-    [string]$PersonalMdb = "D:\archivos qlabel\Proveedores\PERSONAL_MANTENCION.mdb",
-    [string]$LegacyOtProvMdb = "D:\archivos qlabel\Proveedores\data\legacy\OT_PROV.mdb",
-    [string]$SqlitePath = "D:\archivos qlabel\Proveedores\data\sispro.db"
+    [string]$OtProvMdb = (Join-Path (Split-Path $PSScriptRoot -Parent) "OT_PROV.mdb"),
+    [string]$MantencionMdb = (Join-Path (Split-Path $PSScriptRoot -Parent) "BD MANTENCION.mdb"),
+    [string]$PersonalMdb = (Join-Path (Split-Path $PSScriptRoot -Parent) "PERSONAL_MANTENCION.mdb"),
+    [string]$LegacyOtProvMdb = (Join-Path (Split-Path $PSScriptRoot -Parent) "data\legacy\OT_PROV.mdb"),
+    [string]$SqlitePath = (Join-Path (Split-Path $PSScriptRoot -Parent) "data\sispro.db")
 )
 
 $ErrorActionPreference = "Stop"
@@ -96,9 +96,17 @@ $exportBlock = {
         }
     }
 
+    function Open-JetConnection([string]$mdbFile) {
+        $csb = New-Object System.Data.OleDb.OleDbConnectionStringBuilder
+        $csb["Provider"] = "Microsoft.Jet.OLEDB.4.0"
+        $csb["Data Source"] = $mdbFile
+        $conn = New-Object System.Data.OleDb.OleDbConnection($csb.ConnectionString)
+        $conn.Open()
+        return $conn
+    }
+
     Write-Host "=== Exportando OT_PROV.mdb ==="
-    $c1 = New-Object System.Data.OleDb.OleDbConnection("Provider=Microsoft.Jet.OLEDB.4.0;Data Source=$otMdb;")
-    $c1.Open()
+    $c1 = Open-JetConnection $otMdb
     try {
         foreach ($t in @("Nivel", "Proveedores", "Solicitante", "Permisos", "OT_PROV", "Detalle_ot", "Facturas", "Facturas_loc", "VB")) {
             Export-TableCsv $c1 $t (Join-Path $outDir "ot_$t.csv") $false
@@ -109,8 +117,7 @@ $exportBlock = {
 
     if (Test-Path $legacyOtMdb) {
         Write-Host "=== Exportando solicitantes históricos (archivo legacy) ==="
-        $cLeg = New-Object System.Data.OleDb.OleDbConnection("Provider=Microsoft.Jet.OLEDB.4.0;Data Source=$legacyOtMdb;")
-        $cLeg.Open()
+        $cLeg = Open-JetConnection $legacyOtMdb
         try {
             Export-TableCsv $cLeg "Solicitante" (Join-Path $outDir "legacy_Solicitante.csv") $false
         }
@@ -118,8 +125,7 @@ $exportBlock = {
     }
 
     Write-Host "=== Exportando BD MANTENCION.mdb ==="
-    $c2 = New-Object System.Data.OleDb.OleDbConnection("Provider=Microsoft.Jet.OLEDB.4.0;Data Source=$mantMdb;")
-    $c2.Open()
+    $c2 = Open-JetConnection $mantMdb
     try {
         $mantTables = @(
             "ACTIVO", "N1_N2", "N1_N3", "N1_N4", "N1_N5", "N1_N6", "N1_N7", "N1_N8", "N1_N9", "N1_N10",
@@ -138,8 +144,7 @@ $exportBlock = {
 
     if (Test-Path $persMdb) {
         Write-Host "=== Exportando PERSONAL_MANTENCION.mdb ==="
-        $c3 = New-Object System.Data.OleDb.OleDbConnection("Provider=Microsoft.Jet.OLEDB.4.0;Data Source=$persMdb;")
-        $c3.Open()
+        $c3 = Open-JetConnection $persMdb
         try {
             Export-TableCsv $c3 "PERSONAL" (Join-Path $outDir "rrhh_PERSONAL.csv") $false
         }

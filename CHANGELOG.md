@@ -2,6 +2,39 @@
 
 Todos los cambios relevantes del proyecto **SISPRO (Sistema de Gestión de Proveedores y Órdenes de Trabajo — Cambiaso Hnos S.A.C.)** se documentan en este archivo siguiendo el estándar [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y [Semantic Versioning](https://semver.org/).
 
+## [4.7.0] — 2026-12-03
+
+### Agregado y Mejorado
+- **Modo Portable Real Zero Dependencias y Diagnóstico Estructurado (`AppRuntimePaths`, `AppLogger`, `AppErrorHandler`, `Program`, `ServiceContext`)**:
+  - Detección automática de ejecución portable mediante archivo marcador `portable.mode`, argumento `--portable` o variable `SISPRO_PORTABLE=1`: aísla `Data\`, `Data\settings.json`, `Logs\` y `Temp\` estrictamente dentro de la carpeta portable sin tocar `%LocalAppData%\Cambiaso\SISPRO`.
+  - Nuevo registrador diario (`Logs\sispro_YYYY-MM-DD.log`) con retención de 14 días, redacción automática de hashes (`PBKDF2$`, `LEGACY_VB6$`), claves y tokens (`ghp_`, `Bearer`), y captura centralizada de excepciones globales y UI sin `Thread.Sleep(250)`.
+  - `AboutDialog` y `SystemSettingsControl` ahora exponen el modo de ejecución activo, la ruta de BD y la carpeta de bitácoras.
+- **Instalador Inno Setup `7.1.1` en `C:\temp\` y Edición Portable ZIP (`Setup_SISPRO.iss`, `Build-Release.ps1`, `release.yml`)**:
+  - Ruta predeterminada actualizada a `C:\temp\` con validación automática en `[Code]` de creación de carpeta y permisos de escritura antes de instalar.
+  - Exclusión de `portable.mode`, `*.pdb` y `*.xml`, gráficos corporativos BMP renovados a `v4.7.0` y nueva guía `LEEME_PORTABLE.txt` (`LEEME.txt` en ZIP portable).
+  - Auditoría automatizada de tabla de importaciones PE Zero-Dependencias sobre binarios `win-x64` publicados y publicación conjunta en GitHub Release de Instalador, ZIP Portable y `checksums_sha256.txt`.
+- **Trazabilidad Completa y Limpieza Arquitectónica**:
+  - Generadas [MATRIZ_TRAZABILIDAD_ARCHIVOS.md](docs/MATRIZ_TRAZABILIDAD_ARCHIVOS.md), [MATRIZ_TRAZABILIDAD_ARCHIVOS.csv](docs/MATRIZ_TRAZABILIDAD_ARCHIVOS.csv), [MAPA_INTEGRACION_Y_REVISION.md](docs/MAPA_INTEGRACION_Y_REVISION.md) e [INFORME_AUDITORIA_Y_VALIDACION_v4.7.0.md](INFORME_AUDITORIA_Y_VALIDACION_v4.7.0.md).
+  - Eliminados archivos huérfanos (`src/Sispro.UI/Assets/logo_cambiaso_badge.png`, `src/Sispro.UI/Assets/sispro_mark.svg`) y código muerto (`PagedResult<T>`, `LegacyAccessTreePath`, `DrawInfoCard`, `AppIcon.Invoice`, `AppIcon.HardHat`, `_exportProgress`).
+
+### Seguridad y Correcciones
+- **Endurecimiento RBAC y Seguridad**:
+  - Verificación de contraseña previa a comprobar `!user.Activo` en `AuthService.Login` (mitiga enumeración de cuentas inactivas) y validación de cuenta activa en `ChangeOwnPassword`.
+  - Bloqueo de controles privilegiados en `SettingsDialog` sin sesión Administrador; preservación de `Activo` y firmas existentes en `MaintainerService` ante modificaciones de no administradores; reversión temporal en `SystemConfigService` validada contra snapshot original de BD; `RefreshDashboard` gobernado por `WorkOrderService.Search`.
+  - Aprovisionamiento en `scripts\Initialize-AdminUser.ps1` mediante variable de entorno efímera `SISPRO_PROVISION_HASH` (sin pasar hashes por línea de comandos) y rutas relativas en `Migrate-MdbToSqlite.ps1` con `OleDbConnectionStringBuilder`.
+- **Persistencia SQLite y Exportadores / UI**:
+  - Eliminado N+1 en `WorkOrderRepository.GetByIds` mediante batching en bloques de 400 IDs; nuevos índices `IX_OT_Estado_FechaDesc` y `IX_AuditLog_Modulo_FechaDesc`; consultas `COLLATE NOCASE` y respaldos con `SqliteConnectionStringBuilder`.
+  - Prevención de doble suma económica en listados de búsqueda (`SumInFooter: !isSearchList`), títulos `ORDEN DE TRABAJO INTERNA` / `EXTERNA` unificados, neutralización de fórmulas CSV, `<w:tblGrid>` completo en todas las tablas DOCX, escalado de montos altos y cabecera binaria PDF, cálculo `CountWrappedLines` en Excel y pulido UI/UX en `WorkOrdersForm`, `MaintainerDependenciesDialog`, `ModernChartPanel`, `AssetTreePanel`, `MyPasswordControl`, `UserProfileManagerControl`, `SignatureManagerControl`, `AdminResetPasswordDialog` y `GroupEditorDialog`.
+
+### Verificado
+- **Compilación y Seguridad**: `Debug` y `Release` (`--no-incremental`) con `0` errores, `0` advertencias, `0` supresiones y `0` vulnerabilidades NuGet en los 5 proyectos.
+- **Suite Automatizada (`Release`)**: `95 / 95` pruebas `xUnit` aprobadas (`0` fallidas, `0` omitidas).
+- **Artefactos `v4.7.0` Validados en Entorno Limpio**:
+  - Instalador `SISPRO_Setup_v4.7.0_win-x64.exe` (`57.989.626` bytes, `SHA-256: 3efc2287d9b9c6c2a10c3aaf7993967e7f687cdd65e88f940a9f88a38e630404`): instalación silenciosa en `C:\temp\SISPRO_QA_v470`, upgrade conservando `Data\sispro.db` bit a bit y desinstalación limpia.
+  - Edición Portable `SISPRO_Portable_v4.7.0_win-x64.zip` (`88.473.771` bytes, `SHA-256: 4ea916ed28eda3efa2004a298b7f25f181e502455f4eaecaa5f6eeb0ef05c18d`): ejecución offline sin `.NET Runtime` externo y aislamiento verificado con `0` archivos escritos en `%LOCALAPPDATA%`.
+
+---
+
 ## [4.6.3] — 2026-11-25
 
 ### Agregado y Mejorado

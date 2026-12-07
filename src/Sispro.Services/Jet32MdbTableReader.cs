@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
+using Sispro.Core.Diagnostics;
 using Sispro.Core.Dtos;
 using Sispro.Core.Interfaces;
 
@@ -31,8 +32,12 @@ public sealed class Jet32MdbTableReader : IMdbTableReader
         $conn = $null
         $lastErr = $null
         foreach ($prov in $providers) {
+            $candidate = $null
             try {
-                $candidate = New-Object System.Data.OleDb.OleDbConnection("Provider=$prov;Data Source=$mdbPath;")
+                $csb = New-Object System.Data.OleDb.OleDbConnectionStringBuilder
+                $csb['Provider'] = $prov
+                $csb['Data Source'] = $mdbPath
+                $candidate = New-Object System.Data.OleDb.OleDbConnection($csb.ConnectionString)
                 $candidate.Open()
                 $conn = $candidate
                 break
@@ -123,7 +128,7 @@ public sealed class Jet32MdbTableReader : IMdbTableReader
             throw new InvalidOperationException("No se encontró Windows PowerShell x86 (SysWOW64) requerido para abrir archivos .mdb.");
         }
 
-        string tempDir = Path.Combine(Path.GetTempPath(), $"sispro_mdb_{Guid.NewGuid():N}");
+        string tempDir = Path.Combine(AppRuntimePaths.TempDirectory, $"sispro_mdb_{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempDir);
 
         try
@@ -147,13 +152,16 @@ public sealed class Jet32MdbTableReader : IMdbTableReader
             using Process proc = Process.Start(psi)
                 ?? throw new InvalidOperationException("No se pudo iniciar el proceso lector de Access (32 bits).");
 
-            string stdOut = proc.StandardOutput.ReadToEnd();
-            string stdErr = proc.StandardError.ReadToEnd();
+            Task<string> stdOutTask = proc.StandardOutput.ReadToEndAsync();
+            Task<string> stdErrTask = proc.StandardError.ReadToEndAsync();
             if (!proc.WaitForExit(60_000))
             {
                 try { proc.Kill(entireProcessTree: true); } catch { /* ignore cleanup failure */ }
                 throw new TimeoutException("Tiempo de espera agotado al leer la base de datos Access (.mdb).");
             }
+
+            string stdOut = stdOutTask.GetAwaiter().GetResult();
+            string stdErr = stdErrTask.GetAwaiter().GetResult();
 
             if (proc.ExitCode != 0)
             {
@@ -186,9 +194,9 @@ public sealed class Jet32MdbTableReader : IMdbTableReader
                     Directory.Delete(tempDir, recursive: true);
                 }
             }
-            catch
+            catch (Exception ex)
             {
-                // Ignorar errores transitorios de limpieza temporal
+                AppLogger.Warn("Importación MDB", $"No se pudo eliminar directorio temporal '{tempDir}'.", ex);
             }
         }
     }
@@ -374,23 +382,26 @@ public sealed class Jet32MdbTableReader : IMdbTableReader
         string cleaned = text.Trim();
         string[] formats =
         [
-            "MM/dd/yyyy HH:mm:ss",
-            "M/d/yyyy H:mm:ss",
-            "dd/MM/yyyy HH:mm:ss",
-            "d/M/yyyy H:mm:ss",
-            "dd-MM-yyyy HH:mm:ss",
             "yyyy-MM-dd HH:mm:ss",
             "yyyy-MM-dd",
-            "MM/dd/yyyy",
-            "dd/MM/yyyy"
+            "dd-MM-yyyy HH:mm:ss",
+            "d-M-yyyy H:mm:ss",
+            "dd-MM-yyyy",
+            "dd/MM/yyyy HH:mm:ss",
+            "d/M/yyyy H:mm:ss",
+            "dd/MM/yyyy",
+            "MM/dd/yyyy HH:mm:ss",
+            "M/d/yyyy H:mm:ss",
+            "MM/dd/yyyy"
         ];
 
+        CultureInfo esCl = CultureInfo.GetCultureInfo("es-CL");
         if (DateTime.TryParseExact(cleaned, formats, CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime dt))
         {
             return dt.Date;
         }
 
-        if (DateTime.TryParse(cleaned, CultureInfo.CurrentCulture, DateTimeStyles.None, out dt) ||
+        if (DateTime.TryParse(cleaned, esCl, DateTimeStyles.None, out dt) ||
             DateTime.TryParse(cleaned, CultureInfo.InvariantCulture, DateTimeStyles.None, out dt))
         {
             return dt.Date;

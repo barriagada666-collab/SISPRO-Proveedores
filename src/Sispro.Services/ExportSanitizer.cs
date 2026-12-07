@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using Sispro.Core.Dtos;
+using Sispro.Core.Entities;
 
 namespace Sispro.Services;
 
@@ -114,6 +115,39 @@ internal static class ExportSanitizer
         };
 
         return SanitizeXmlText(formatted);
+    }
+
+    internal static string GetWorkOrderDocumentTitle(WorkOrder order)
+    {
+        bool isInterna = string.Equals(order.TipoOrden?.Trim(), "Interna", StringComparison.OrdinalIgnoreCase);
+        return isInterna ? "ORDEN DE TRABAJO INTERNA" : "ORDEN DE TRABAJO EXTERNA";
+    }
+
+    internal static string GetWorkOrderBadgeTitle(WorkOrder order, bool isContinuation = false)
+    {
+        if (isContinuation)
+        {
+            return "OT N° (CONT.)";
+        }
+
+        bool isInterna = string.Equals(order.TipoOrden?.Trim(), "Interna", StringComparison.OrdinalIgnoreCase);
+        return isInterna ? "OT INTERNA N°" : "OT EXTERNA N°";
+    }
+
+    internal static string NeutralizeCsvFormula(string value, ExportColumnKind kind)
+    {
+        if (string.IsNullOrEmpty(value) || kind != ExportColumnKind.Text)
+        {
+            return value;
+        }
+
+        char first = value[0];
+        if (first is '=' or '+' or '@' or '\t')
+        {
+            return $"'{value}";
+        }
+
+        return value;
     }
 
     private static bool IsDisallowedXmlChar(char c) =>

@@ -1,4 +1,5 @@
 using Microsoft.Data.Sqlite;
+using Sispro.Core.Diagnostics;
 using Sispro.Core.Enums;
 using Sispro.Data.Database;
 
@@ -134,8 +135,9 @@ public sealed class SisproSyncHub : IDisposable
             object? result = cmd.ExecuteScalar();
             return result is null or DBNull ? 0 : Convert.ToInt64(result);
         }
-        catch
+        catch (Exception ex)
         {
+            AppLogger.Warn("SisproSyncHub", "Fallo transitorio al consultar PRAGMA data_version.", ex);
             _watchConnection?.Dispose();
             _watchConnection = null;
             return _lastDataVersion;

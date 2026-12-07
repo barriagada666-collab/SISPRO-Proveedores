@@ -124,7 +124,7 @@ public sealed class AuditLogDialog : Form
 
             return
             [
-                ContextMenuHelper.Item("Copiar detalle", AppIcon.Copy, CambiasoTheme.Primary, () => Clipboard.SetText(entry.Detalle), enabled: !string.IsNullOrWhiteSpace(entry.Detalle)),
+                ContextMenuHelper.Item("Copiar detalle", AppIcon.Copy, CambiasoTheme.Primary, () => AppErrorHandler.TryCopyToClipboard(this, entry.Detalle), enabled: !string.IsNullOrWhiteSpace(entry.Detalle)),
                 ContextMenuHelper.Item("Filtrar por usuario", AppIcon.Search, CambiasoTheme.Accent, () =>
                 {
                     _txtSearch.Text = entry.Usuario;

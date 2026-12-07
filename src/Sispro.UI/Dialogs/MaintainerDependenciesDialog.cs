@@ -20,6 +20,7 @@ public sealed class MaintainerDependenciesDialog : Form
     private readonly SisproApplicationContext _ctx;
     private readonly UserSession _session;
     private readonly bool _isAdmin;
+    private readonly ToolTip _toolTip = new();
     private readonly Label _lblSelectionSummary;
     private readonly Label _lblRelationStats;
     private readonly DataGridView _gridRelations;
@@ -137,7 +138,7 @@ public sealed class MaintainerDependenciesDialog : Form
                 ? "Acciones Administrativas (Historial, Reasignación e Integridad)"
                 : "Solo consulta — Las acciones de modificación/eliminación/reasignación son exclusivas del Administrador");
         grpActions.Dock = DockStyle.Bottom;
-        grpActions.Height = initialReport.EntityKind == MaintainerEntityKind.Activo ? 156 : 122;
+        grpActions.Height = initialReport.EntityKind == MaintainerEntityKind.Activo ? 172 : 134;
 
         TableLayoutPanel actionLayout = new()
         {
@@ -146,16 +147,16 @@ public sealed class MaintainerDependenciesDialog : Form
             RowCount = 2,
             Padding = new Padding(4)
         };
-        actionLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 55));
-        actionLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 45));
+        actionLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 54));
+        actionLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 46));
 
         FlowLayoutPanel reassignRow = new() { Dock = DockStyle.Fill, WrapContents = true, Padding = new Padding(0, 2, 0, 2) };
-        FlowLayoutPanel actionRow = new() { Dock = DockStyle.Fill, WrapContents = false, Padding = new Padding(0, 4, 0, 0) };
+        FlowLayoutPanel actionRow = new() { Dock = DockStyle.Fill, WrapContents = true, Padding = new Padding(0, 4, 0, 0) };
 
         if (initialReport.EntityKind == MaintainerEntityKind.Proveedor)
         {
             _cmbTargetProvider = BuildActiveProvidersCombo();
-            _btnReassignMain = CambiasoTheme.CreateButton("Reasignar Proveedor en OTs", AppIcon.MoveRight, ButtonTone.Accent, null,
+            _btnReassignMain = CambiasoTheme.CreateButton("Reasignar Proveedor en OTs", AppIcon.MoveRight, ButtonTone.Accent, _toolTip,
                 "Cambiar el proveedor en todas las OT asociadas hacia el proveedor activo elegido", width: 220, height: 30);
             _btnReassignMain.Click += (_, _) => ExecuteReassignProvider();
             reassignRow.Controls.Add(new Label { Text = "Proveedor destino:", AutoSize = true, Font = CambiasoTheme.LabelFont, Margin = new Padding(2, 7, 6, 0) });
@@ -170,7 +171,7 @@ public sealed class MaintainerDependenciesDialog : Form
                 onlyWithSig ? "Reasignar Firma en OTs" : "Reasignar Solicitante en OTs",
                 AppIcon.MoveRight,
                 ButtonTone.Accent,
-                null,
+                _toolTip,
                 "Reasignar las OT relacionadas hacia otro registro activo",
                 width: 224,
                 height: 30);
@@ -187,39 +188,39 @@ public sealed class MaintainerDependenciesDialog : Form
         }
         else if (initialReport.EntityKind == MaintainerEntityKind.Activo)
         {
-            _btnReassignMain = CambiasoTheme.CreateButton("Cambiar Activo en OTs…", AppIcon.Tree, ButtonTone.Accent, null,
+            _btnReassignMain = CambiasoTheme.CreateButton("Cambiar Activo en OTs…", AppIcon.Tree, ButtonTone.Accent, _toolTip,
                 "Seleccionar otro nodo activo en el árbol para reasignar las OTs asociadas", width: 196, height: 30);
             _btnReassignMain.Click += (_, _) => ExecuteReassignAssetNodeWorkOrders();
 
-            _btnReassignChildNodes = CambiasoTheme.CreateButton("Reasignar Subnodos…", AppIcon.MoveRight, ButtonTone.Secondary, null,
+            _btnReassignChildNodes = CambiasoTheme.CreateButton("Reasignar Subnodos…", AppIcon.MoveRight, ButtonTone.Secondary, _toolTip,
                 "Mover subnodos dependientes hacia otro nodo padre activo", width: 174, height: 30);
             _btnReassignChildNodes.Click += (_, _) => ExecuteReassignChildNodes();
 
             _cmbTargetProvider = BuildActiveProvidersCombo();
             _cmbTargetProvider.Width = 220;
-            _btnReassignProviderAsset = CambiasoTheme.CreateButton("Cambiar Proveedor OTs", AppIcon.Edit, ButtonTone.Secondary, null,
+            _btnReassignProviderAsset = CambiasoTheme.CreateButton("Cambiar Proveedor OTs", AppIcon.Edit, ButtonTone.Secondary, _toolTip,
                 "Reasignar el proveedor de las OT asociadas a los activos seleccionados", width: 186, height: 30);
             _btnReassignProviderAsset.Click += (_, _) => ExecuteReassignAssetProvider();
 
             reassignRow.Controls.AddRange([_btnReassignMain, _btnReassignChildNodes, _cmbTargetProvider, _btnReassignProviderAsset]);
         }
 
-        _btnDeactivate = CambiasoTheme.CreateButton("Desactivar Seleccionados", AppIcon.Ban, ButtonTone.Secondary, null,
+        _btnDeactivate = CambiasoTheme.CreateButton("Desactivar Seleccionados", AppIcon.Ban, ButtonTone.Secondary, _toolTip,
             "Desactivar conservando todo el historial y bloqueando uso en nuevas OTs", width: 198, height: 30);
         _btnDeactivate.Click += (_, _) => ExecuteDeactivate();
 
         string delText = initialReport.EntityKind == MaintainerEntityKind.Firma
             ? "Eliminar Firma(s) Compatibles"
             : "Eliminar Registros Compatibles";
-        _btnDeleteCompatible = CambiasoTheme.CreateButton(delText, AppIcon.Delete, ButtonTone.Primary, null,
+        _btnDeleteCompatible = CambiasoTheme.CreateButton(delText, AppIcon.Delete, ButtonTone.Primary, _toolTip,
             "Eliminar registros sin conflictos de integridad (omite los que aún tienen OTs/subnodos)", width: 230, height: 30);
         _btnDeleteCompatible.Click += (_, _) => ExecuteDeleteCompatible();
 
-        _btnDeleteRelatedOts = CambiasoTheme.CreateButton("Eliminar OTs Asociadas…", AppIcon.Delete, ButtonTone.Danger, null,
+        _btnDeleteRelatedOts = CambiasoTheme.CreateButton("Eliminar OTs Asociadas…", AppIcon.Delete, ButtonTone.Danger, _toolTip,
             "Acción explícita irreversible: requiere doble confirmación del Administrador", width: 205, height: 30);
         _btnDeleteRelatedOts.Click += (_, _) => ExecuteDeleteRelatedWorkOrdersExplicitly();
 
-        Button btnClose = CambiasoTheme.CreateButton("Cerrar", AppIcon.Cancel, ButtonTone.Secondary, null, "Cerrar ventana", width: 100, height: 30);
+        Button btnClose = CambiasoTheme.CreateButton("Cerrar", AppIcon.Cancel, ButtonTone.Secondary, _toolTip, "Cerrar ventana", width: 100, height: 30);
         btnClose.Click += (_, _) => Close();
 
         actionRow.Controls.AddRange([_btnDeactivate, _btnDeleteCompatible, _btnDeleteRelatedOts, btnClose]);
@@ -560,13 +561,23 @@ public sealed class MaintainerDependenciesDialog : Form
         public override string ToString() => Label;
     }
 
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            _toolTip.Dispose();
+        }
+
+        base.Dispose(disposing);
+    }
+
     private sealed class RelatedWorkOrderGridRow(RelatedWorkOrderInfo source) : IGridRowSource<RelatedWorkOrderInfo>
     {
         [Browsable(false)]
         public RelatedWorkOrderInfo Source { get; } = source;
         public int NumeroOt => Source.NumeroOt;
         public DateTime FechaOt => Source.FechaOt;
-        public string Estado => Source.Estado.ToString();
+        public string Estado => Source.Estado.ToDisplayName();
         public string TipoRelacion => Source.TipoRelacion;
         public string RegistroAsociado => Source.RegistroAsociado;
         public string InfoAdicional => Source.InfoAdicional;
@@ -575,6 +586,7 @@ public sealed class MaintainerDependenciesDialog : Form
     private sealed class AssetNodePickerDialog : Form
     {
         private readonly AssetTreePanel _tree;
+        private readonly ToolTip _pickerToolTip = new();
         public AssetNode? SelectedNode { get; private set; }
 
         public AssetNodePickerDialog(MaintainerService maintainerService, string title)
@@ -588,7 +600,7 @@ public sealed class MaintainerDependenciesDialog : Form
 
             _tree = new AssetTreePanel(maintainerService) { Dock = DockStyle.Fill, IncludeInactive = false };
             FlowLayoutPanel footer = new() { Dock = DockStyle.Bottom, Height = 48, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(10, 8, 10, 8) };
-            Button btnOk = CambiasoTheme.CreateButton("Seleccionar Destino", AppIcon.Check, ButtonTone.Primary, null, "Confirmar nodo destino", width: 174);
+            Button btnOk = CambiasoTheme.CreateButton("Seleccionar Destino", AppIcon.Check, ButtonTone.Primary, _pickerToolTip, "Confirmar nodo destino", width: 174);
             btnOk.Click += (_, _) =>
             {
                 if (_tree.SelectedAsset is null)
@@ -601,12 +613,24 @@ public sealed class MaintainerDependenciesDialog : Form
                 DialogResult = DialogResult.OK;
                 Close();
             };
-            Button btnCancel = CambiasoTheme.CreateButton("Cancelar", AppIcon.Cancel, ButtonTone.Secondary, null, "Cancelar selección", width: 110);
+            Button btnCancel = CambiasoTheme.CreateButton("Cancelar", AppIcon.Cancel, ButtonTone.Secondary, _pickerToolTip, "Cancelar selección", width: 110);
             btnCancel.Click += (_, _) => { DialogResult = DialogResult.Cancel; Close(); };
 
+            AcceptButton = btnOk;
+            CancelButton = btnCancel;
             footer.Controls.AddRange([btnOk, btnCancel]);
             Controls.Add(_tree);
             Controls.Add(footer);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                _pickerToolTip.Dispose();
+            }
+
+            base.Dispose(disposing);
         }
     }
 }

@@ -78,9 +78,12 @@ $pbkdf2Hash = "PBKDF2`$$iterations`$$([Convert]::ToBase64String($salt))`$$([Conv
 $plainPwd = $null
 
 $pythonScript = @'
-import sqlite3, sys
+import os, sqlite3, sys
 
-db_path, alias, pwd_hash, first_name, last_name, second_last, email, phone, req_change = sys.argv[1:10]
+db_path, alias, first_name, last_name, second_last, email, phone, req_change = sys.argv[1:9]
+pwd_hash = os.environ.get("SISPRO_PROVISION_HASH", "")
+if not pwd_hash:
+    raise RuntimeError("Falta variable de entorno SISPRO_PROVISION_HASH.")
 req_flag = 1 if req_change.lower() == "true" else 0
 
 con = sqlite3.connect(db_path)
@@ -132,10 +135,9 @@ cur.execute("""
 cur.execute("""
     INSERT INTO Permisos(
         id_usuario, m1_ot, tab_0_1_ingreso_ot, tab_0_vbj, tab_0_vbs,
-        tab_0_2_busqueda_ot, tab_0_3_impresion_ot, m2_facturas,
-        tab_1_0_ingreso_fac, tab_1_1_busqueda_fac, m3_mantenedor,
+        tab_0_2_busqueda_ot, tab_0_3_impresion_ot, m3_mantenedor,
         m4_usuarios, tab_2_0_ingreso_us, tab_2_1_listado_us
-    ) VALUES (?, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1);
+    ) VALUES (?, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1);
 """, (user_id,))
 
 cur.execute("""
@@ -151,12 +153,14 @@ print(f"CREADO: Usuario Administrador '{alias}' (ID {next_code}, PK {user_id}) e
 $tmpPy = Join-Path ([System.IO.Path]::GetTempPath()) ("sispro_init_admin_" + [Guid]::NewGuid().ToString("N") + ".py")
 try {
     Set-Content -LiteralPath $tmpPy -Value $pythonScript -Encoding UTF8
-    & python $tmpPy $DatabasePath $Username $pbkdf2Hash $FirstName $LastName $SecondLastName $Email $Phone $RequirePasswordChange.ToString()
+    $env:SISPRO_PROVISION_HASH = $pbkdf2Hash
+    & python $tmpPy $DatabasePath $Username $FirstName $LastName $SecondLastName $Email $Phone $RequirePasswordChange.ToString()
     if ($LASTEXITCODE -ne 0) {
         throw "Error al ejecutar el aprovisionamiento en SQLite (código $LASTEXITCODE)."
     }
 }
 finally {
+    Remove-Item Env:SISPRO_PROVISION_HASH -ErrorAction SilentlyContinue
     if (Test-Path -LiteralPath $tmpPy) {
         Remove-Item -LiteralPath $tmpPy -Force -ErrorAction SilentlyContinue
     }

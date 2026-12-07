@@ -27,8 +27,8 @@ public static class AppMetadata
     {
         get
         {
-            Version? v = SourceAssembly.GetName().Version ?? typeof(AppMetadata).Assembly.GetName().Version;
-            return v is not null ? $"{v.Major}.{v.Minor}.{Math.Max(0, v.Build)}" : "4.6.0";
+            Version? v = SourceAssembly.GetName().Version;
+            return v is not null ? $"{v.Major}.{v.Minor}.{Math.Max(0, v.Build)}" : "4.7.0";
         }
     }
 
@@ -36,8 +36,8 @@ public static class AppMetadata
     {
         get
         {
-            Version? v = SourceAssembly.GetName().Version ?? typeof(AppMetadata).Assembly.GetName().Version;
-            return v is not null ? $"{v.Major}.{v.Minor}" : "4.6";
+            Version? v = SourceAssembly.GetName().Version;
+            return v is not null ? $"{v.Major}.{v.Minor}" : "4.7";
         }
     }
 
@@ -45,9 +45,8 @@ public static class AppMetadata
     {
         get
         {
-            string? meta = GetAssemblyMetadata(SourceAssembly, "ReleaseDate")
-                ?? GetAssemblyMetadata(typeof(AppMetadata).Assembly, "ReleaseDate");
-            return string.IsNullOrWhiteSpace(meta) ? "25-11-2026" : meta.Trim();
+            string? meta = GetAssemblyMetadata(SourceAssembly, "ReleaseDate");
+            return string.IsNullOrWhiteSpace(meta) ? "03-12-2026" : meta.Trim();
         }
     }
 
@@ -55,8 +54,7 @@ public static class AppMetadata
     {
         get
         {
-            string? company = SourceAssembly.GetCustomAttribute<AssemblyCompanyAttribute>()?.Company
-                ?? typeof(AppMetadata).Assembly.GetCustomAttribute<AssemblyCompanyAttribute>()?.Company;
+            string? company = SourceAssembly.GetCustomAttribute<AssemblyCompanyAttribute>()?.Company;
             return string.IsNullOrWhiteSpace(company) ? "Cambiaso Hnos S.A.C." : company.Trim();
         }
     }
@@ -65,8 +63,7 @@ public static class AppMetadata
     {
         get
         {
-            string? desc = SourceAssembly.GetCustomAttribute<AssemblyDescriptionAttribute>()?.Description
-                ?? typeof(AppMetadata).Assembly.GetCustomAttribute<AssemblyDescriptionAttribute>()?.Description;
+            string? desc = SourceAssembly.GetCustomAttribute<AssemblyDescriptionAttribute>()?.Description;
             return string.IsNullOrWhiteSpace(desc)
                 ? "Sistema corporativo de gestión de proveedores, órdenes de trabajo, activos y usuarios (.NET 10)."
                 : desc.Trim();

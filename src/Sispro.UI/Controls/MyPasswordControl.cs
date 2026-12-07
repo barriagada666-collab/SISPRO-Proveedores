@@ -41,6 +41,14 @@ public sealed class MyPasswordControl : UserControl
         _txtCurrent = new TextBox { Location = new Point(22, 52), Width = 468, UseSystemPasswordChar = true };
         _txtNew = new TextBox { Location = new Point(22, 110), Width = 468, UseSystemPasswordChar = true };
         _txtConfirm = new TextBox { Location = new Point(22, 168), Width = 468, UseSystemPasswordChar = true };
+        _txtConfirm.KeyDown += (_, e) =>
+        {
+            if (e.KeyCode == Keys.Enter)
+            {
+                e.SuppressKeyPress = true;
+                Submit();
+            }
+        };
 
         _chkShow = new CheckBox { Text = "Mostrar contraseñas", Location = new Point(22, 200), AutoSize = true, Font = CambiasoTheme.SmallFont };
         _chkShow.CheckedChanged += (_, _) =>

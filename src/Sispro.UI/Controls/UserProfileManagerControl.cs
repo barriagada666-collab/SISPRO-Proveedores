@@ -239,7 +239,7 @@ public sealed class UserProfileManagerControl : UserControl
     {
         TableLayoutPanel layout = new() { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3 };
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 176));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
         GroupBox grpForm = CambiasoTheme.CreateGroupBox("DATOS Y PERMISOS POR DEFECTO DEL PERFIL DE USUARIO");
@@ -292,7 +292,15 @@ public sealed class UserProfileManagerControl : UserControl
 
         grpForm.Controls.Add(tbl);
 
-        FlowLayoutPanel actions = new() { Dock = DockStyle.Fill, Padding = new Padding(2, 7, 2, 4), WrapContents = false };
+        FlowLayoutPanel actions = new()
+        {
+            Dock = DockStyle.Fill,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            Margin = Padding.Empty,
+            Padding = new Padding(2, 7, 2, 4),
+            WrapContents = true
+        };
         actions.Controls.AddRange([BtnNuevo, BtnGuardar, BtnEditar, BtnActualizar, BtnToggleActive, BtnEliminar, BtnCancelar, BtnRefrescar]);
 
         GroupBox grpGrid = CambiasoTheme.CreateGroupBox("Catálogo de Perfiles Registrados (Sistema + Personalizados)");
@@ -535,18 +543,24 @@ public sealed class UserProfileManagerControl : UserControl
 
     private void OnCellFormatting(object? sender, DataGridViewCellFormattingEventArgs e)
     {
+        if (e.ColumnIndex < 0 || e.ColumnIndex >= GridProfiles.Columns.Count)
+        {
+            return;
+        }
+
         UserProfile? prof = GridBindingHelper.GetRowSource<UserProfile>(GridProfiles, e.RowIndex);
         if (prof is null || e.CellStyle is null)
         {
             return;
         }
 
-        if (e.ColumnIndex == 3)
+        string propName = GridProfiles.Columns[e.ColumnIndex].DataPropertyName;
+        if (string.Equals(propName, nameof(ProfileGridRow.Tipo), StringComparison.Ordinal))
         {
             e.CellStyle.Font = CambiasoTheme.LabelFont;
             e.CellStyle.ForeColor = prof.EsSistema ? CambiasoTheme.PrimaryDark : CambiasoTheme.Accent;
         }
-        else if (e.ColumnIndex == 6)
+        else if (string.Equals(propName, nameof(ProfileGridRow.Estado), StringComparison.Ordinal))
         {
             e.CellStyle.Font = CambiasoTheme.LabelFont;
             e.CellStyle.ForeColor = prof.Activo ? CambiasoTheme.Success : CambiasoTheme.Danger;
