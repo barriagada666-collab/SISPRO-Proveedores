@@ -306,6 +306,8 @@ public sealed class AssetTreeExportRow
 public sealed class AppSettings
 {
     public string DatabasePath { get; set; } = string.Empty;
+    public string AccessDatabasePath { get; set; } = string.Empty;
+    public bool SyncAccessChangesToSqlite { get; set; } = true;
     public string CompanyName { get; set; } = "CAMBIASO HNOS S.A.C.";
     public string CompanyRut { get; set; } = "91.438.000-6";
     public string CompanyDepartment { get; set; } = "DEPARTAMENTO MANTENCIÓN";

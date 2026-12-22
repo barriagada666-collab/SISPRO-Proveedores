@@ -18,6 +18,8 @@ public sealed class SystemSettingsControl : UserControl
     private bool _configSubscribed;
 
     private readonly TextBox _txtDbPath;
+    private readonly TextBox _txtAccessDbPath;
+    private readonly CheckBox _chkSyncAccessSqlite;
     private readonly TextBox _txtCompany;
     private readonly TextBox _txtRut;
     private readonly TextBox _txtDept;
@@ -26,6 +28,7 @@ public sealed class SystemSettingsControl : UserControl
     private readonly TextBox _txtDiagnostic;
 
     internal Button BtnBrowseDb { get; }
+    internal Button BtnBrowseAccess { get; }
     internal Button BtnTest { get; }
     internal Button BtnApply { get; }
     internal Button BtnSave { get; }
@@ -34,6 +37,7 @@ public sealed class SystemSettingsControl : UserControl
     internal Button BtnImportMdb { get; }
     internal TextBox TxtCompany => _txtCompany;
     internal TextBox TxtDbPath => _txtDbPath;
+    internal TextBox TxtAccessDbPath => _txtAccessDbPath;
     internal TextBox TxtRut => _txtRut;
 
     public SystemSettingsControl(SisproApplicationContext ctx, UserSession session)
@@ -50,7 +54,7 @@ public sealed class SystemSettingsControl : UserControl
 
         TableLayoutPanel root = new() { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4 };
         root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 252));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 328));
         root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
@@ -74,10 +78,10 @@ public sealed class SystemSettingsControl : UserControl
             Dock = DockStyle.Top,
             AutoSize = true,
             ColumnCount = 3,
-            RowCount = 5,
+            RowCount = 7,
             Padding = new Padding(12, 8, 12, 8)
         };
-        grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 148));
+        grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 152));
         grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 126));
 
@@ -85,16 +89,35 @@ public sealed class SystemSettingsControl : UserControl
         BtnBrowseDb = CambiasoTheme.CreateButton("Examinar...", AppIcon.Search, ButtonTone.Secondary, _toolTip, "Seleccionar archivo SQLite (.db)", width: 118, height: 28);
         BtnBrowseDb.Click += (_, _) => BrowseDatabase();
 
+        _txtAccessDbPath = new TextBox
+        {
+            Dock = DockStyle.Fill,
+            ReadOnly = false,
+            PlaceholderText = "Opcional: ruta a OT_PROV.mdb (local o red UNC)"
+        };
+        BtnBrowseAccess = CambiasoTheme.CreateButton("Examinar...", AppIcon.Search, ButtonTone.Secondary, _toolTip, "Seleccionar archivo Microsoft Access (.mdb / .accdb)", width: 118, height: 28);
+        BtnBrowseAccess.Click += (_, _) => BrowseAccessDatabase();
+
+        _chkSyncAccessSqlite = new CheckBox
+        {
+            Text = "Sincronizar automáticamente cambios de Access Directo (.mdb) hacia sispro.db",
+            AutoSize = true,
+            Checked = true,
+            Margin = new Padding(0, 8, 0, 0)
+        };
+
         _txtCompany = new TextBox { Dock = DockStyle.Fill, MaxLength = 150 };
         _txtRut = new TextBox { Dock = DockStyle.Fill, MaxLength = 20 };
         _txtDept = new TextBox { Dock = DockStyle.Fill, MaxLength = 120 };
         _txtAddress = new TextBox { Dock = DockStyle.Fill, MaxLength = 200 };
 
         AddRow(grid, 0, "Base de Datos:", _txtDbPath, BtnBrowseDb);
-        AddRow(grid, 1, "Empresa:", _txtCompany, null);
-        AddRow(grid, 2, "RUT Empresa:", _txtRut, null);
-        AddRow(grid, 3, "Departamento:", _txtDept, null);
-        AddRow(grid, 4, "Dirección Planta:", _txtAddress, null);
+        AddRow(grid, 1, "Access Directo (.mdb):", _txtAccessDbPath, BtnBrowseAccess);
+        AddRow(grid, 2, "Sincronización MDB:", _chkSyncAccessSqlite, null);
+        AddRow(grid, 3, "Empresa:", _txtCompany, null);
+        AddRow(grid, 4, "RUT Empresa:", _txtRut, null);
+        AddRow(grid, 5, "Departamento:", _txtDept, null);
+        AddRow(grid, 6, "Dirección Planta:", _txtAddress, null);
         grpParams.Controls.Add(grid);
 
         FlowLayoutPanel actionBar = new()
@@ -180,6 +203,8 @@ public sealed class SystemSettingsControl : UserControl
     public void LoadFromContext()
     {
         _txtDbPath.Text = _ctx.Settings.DatabasePath;
+        _txtAccessDbPath.Text = AccessProviderService.ResolveDefaultAccessDatabasePath(_ctx.Settings.AccessDatabasePath);
+        _chkSyncAccessSqlite.Checked = _ctx.Settings.SyncAccessChangesToSqlite;
         _txtCompany.Text = _ctx.Settings.CompanyName;
         _txtRut.Text = _ctx.Settings.CompanyRut;
         _txtDept.Text = _ctx.Settings.CompanyDepartment;
@@ -190,6 +215,8 @@ public sealed class SystemSettingsControl : UserControl
     private AppSettings ReadCandidate() => new()
     {
         DatabasePath = _txtDbPath.Text.Trim(),
+        AccessDatabasePath = _txtAccessDbPath.Text.Trim(),
+        SyncAccessChangesToSqlite = _chkSyncAccessSqlite.Checked,
         CompanyName = _txtCompany.Text.Trim(),
         CompanyRut = _txtRut.Text.Trim(),
         CompanyDepartment = _txtDept.Text.Trim(),
@@ -251,7 +278,8 @@ public sealed class SystemSettingsControl : UserControl
                 $"• Empresa: {candidate.CompanyName}\n" +
                 $"• RUT: {(string.IsNullOrWhiteSpace(candidate.CompanyRut) ? "(vacío)" : candidate.CompanyRut)}\n" +
                 $"• Departamento: {candidate.CompanyDepartment}\n" +
-                $"• Base de Datos: {candidate.DatabasePath}",
+                $"• Base de Datos: {candidate.DatabasePath}\n" +
+                $"• Access Directo (.mdb): {(string.IsNullOrWhiteSpace(candidate.AccessDatabasePath) ? "(autodetección)" : candidate.AccessDatabasePath)}",
                 "Confirmar Guardado de Configuración"))
             {
                 return;
@@ -378,9 +406,25 @@ public sealed class SystemSettingsControl : UserControl
         }
     }
 
+    private void BrowseAccessDatabase()
+    {
+        using OpenFileDialog dlg = new()
+        {
+            Title = "Seleccionar Base de Datos Microsoft Access (.mdb / .accdb)",
+            Filter = "Base de datos Access (*.mdb;*.accdb)|*.mdb;*.accdb|Todos los archivos (*.*)|*.*",
+            CheckFileExists = true,
+            FileName = File.Exists(_txtAccessDbPath.Text.Trim()) ? _txtAccessDbPath.Text.Trim() : string.Empty
+        };
+        if (dlg.ShowDialog(FindForm()) == DialogResult.OK)
+        {
+            _txtAccessDbPath.Text = dlg.FileName;
+        }
+    }
+
     private void OpenMdbImport()
     {
-        using MdbImportDialog dlg = new(_ctx, _session);
+        string initialMdb = AccessProviderService.ResolveDefaultAccessDatabasePath(_txtAccessDbPath.Text);
+        using MdbImportDialog dlg = new(_ctx, _session, initialMdb);
         dlg.ShowDialog(FindForm());
     }
 

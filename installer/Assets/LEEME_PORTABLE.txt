@@ -1,4 +1,4 @@
-SISPRO v4.7.0 — EDICIÓN PORTABLE ZERO DEPENDENCIAS (.NET 10 Windows x64)
+SISPRO v4.8.0 — EDICIÓN PORTABLE ZERO DEPENDENCIAS (.NET 10 Windows x64)
 ================================================================================
 
 Esta carpeta contiene la edición Portable totalmente autocontenida de SISPRO

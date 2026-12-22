@@ -1,13 +1,14 @@
-# SISPRO v4.7.0 — Sistema de Gestión de Proveedores, Órdenes de Trabajo y Solicitantes
+# SISPRO v4.8.0 — Sistema de Gestión de Proveedores, Órdenes de Trabajo y Solicitantes
 
 > **Cambiaso Hnos S.A.C. — Departamento Mantención (Placilla, Valparaíso)**  
-> Aplicación de escritorio corporativa **Zero Dependencias** en **.NET 10 (`C# 14` WinForms · `net10.0-windows10.0.19041.0`)** sobre **SQLite 3 (WAL)**, disponible tanto en **Instalador Inno Setup 7 (ruta predeterminada `C:\temp\`)** como en **Edición Portable (`portable.mode`)**, con selección dinámica de columnas a exportar, ajuste completo de textos sin recortes (`.xlsx`, `.pdf`, `.docx`, `.csv`), 6 estados configurables de OT, control de **Valor Neto**, importación transaccional Access (`.mdb`), bitácoras diarias redactadas y control RBAC estricto.
+> Aplicación de escritorio corporativa **Zero Dependencias** en **.NET 10 (`C# 14` WinForms · `net10.0-windows10.0.19041.0`)** sobre **SQLite 3 (WAL)** + **CRUD Directo Microsoft Access (`.mdb` / `.accdb`)**, disponible tanto en **Instalador Inno Setup 7 (ruta predeterminada `C:\temp\`)** como en **Edición Portable (`portable.mode`)**, con selección dinámica de columnas a exportar, ajuste completo de textos sin recortes (`.xlsx`, `.pdf`, `.docx`, `.csv`), 6 estados configurables de OT, bitácoras diarias redactadas y control RBAC estricto.
 
 ---
 
 ## Características Principales
 
-- **Panel de Control y Barra Superior Simplificada:** Barra superior derecha con **Cambiar usuario**, **Acerca de** (versión `4.7.0`, modo Instalado/Portable, ruta BD y carpeta de logs) y **Cerrar sesión**. Dashboard con 5 KPIs clicables, 3 gráficos vectoriales High-DPI (`es-CL`) y tabla de OTs recientes con clic derecho.
+- **Panel de Control y Barra Superior Simplificada:** Barra superior derecha con **Cambiar usuario**, **Acerca de** (versión `4.8.0`, modo Instalado/Portable, ruta BD y carpeta de logs) y **Cerrar sesión**. Dashboard con 5 KPIs clicables, 3 gráficos vectoriales High-DPI (`es-CL`) y tabla de OTs recientes con clic derecho.
+- **CRUD Directo Microsoft Access (`.mdb` / `.accdb`) + Modo Dual en Proveedores (`v4.8.0`):** Alternancia instantánea en **Mantenedores → Proveedores** entre **SQLite SISPRO (`sispro.db`)** y **Access Directo (`.mdb`)** usando puente residente nativo de 32 bits (`Sispro.AccessWorker.exe`, `31.744` bytes, **63 ms** promedio en caliente vs `2.878 ms` legado = **45,7×**), parametrización OleDb `?`, liberación inmediata `.ldb` (`OLE DB Services=-4`), sincronización dual opcional hacia `sispro.db`, consulta/reasignación de OTs en `OT_PROV` y diálogo **Auditar / Sanear .mdb** con respaldo automático previo.
 - **Trabajos Externos (`M1`) — Búsqueda CRUD Completa, Selección Dinámica de Columnas, Estados e Ingreso / Edición:** Barra CRUD completa (**Nuevo**, **Consultar**, **Editar**, **Eliminar**), **checkboxes vectoriales sobre encabezados de columna** + botón **`Campos (N/10)`** (incluyendo `Tipo OT` y `Ruta de Activo`), filtro por **Estado** (`Abierta`, `En Curso`, `Modificada`, `Terminada`, `Cerrada`, `Anulada`), acciones masivas por clic derecho, soporte Externa/Interna, visibilidad condicional de **Valor Neto**, fórmulas CSV seguras y exportación con ajuste completo multilínea en **Excel (`.xlsx`), PDF (`.pdf`), Word (`.docx`) y CSV (`.csv`)**.
 - **Modo Portable Real + Diagnóstico (`AppRuntimePaths`, `AppLogger`, `AppErrorHandler`):** Detecta automáticamente `portable.mode` (o `--portable` / `SISPRO_PORTABLE=1`) aislando `Data\`, `Logs\` y `Temp\` dentro de la carpeta portable sin escribir en `%LOCALAPPDATA%`; bitácora diaria rotada cada 14 días con redacción automática de credenciales y tokens.
 - **Mantenedores Centralizados (`M2`) e Importación `.mdb`:** 7 pestañas gobernadas por RBAC (`Proveedores`, `Solicitantes`, `Firmas`, `Árbol de Activos`, `Editor de Árbol`, `Configuración` con **Probar / Aplicar / Guardar** y `Mi Clave`), con análisis comparativo `.mdb`, importación incremental, **Reescribir todo desde cero** y **Limpiar `sispro.db`** con respaldo en caliente previo.
@@ -21,9 +22,9 @@
 |---|---|---|---|
 | Dominio | `src/Sispro.Core` | `.NET 10` (`net10.0`) | Entidades, `AppMetadata`, `AppLogger`, DTOs, Enums, interfaces, PBKDF2, presets RBAC y validadores. |
 | Persistencia | `src/Sispro.Data` | `Microsoft.Data.Sqlite 10.0.15` + `SQLitePCLRaw.lib.e_sqlite3 2.1.14` | Esquema e índices SQLite WAL (`IX_OT_Estado_FechaDesc`, `IX_AuditLog_Modulo_FechaDesc`), `BackupTo` y 9 repositorios parametrizados con batching. |
-| Negocio y Reportes | `src/Sispro.Services` | `ClosedXML 0.105.1` + `DocumentFormat.OpenXml 3.1.1` + `Windows.Data.Pdf` | `AppRuntimePaths`, servicios RBAC transaccionales, `SystemConfigService`, `MdbImportService` (`SysWOW64`), `SisproSyncHub`, exportadores `.xlsx`/`.pdf`/`.docx`/`.csv` e impresión. |
-| Interfaz | `src/Sispro.UI` | WinForms `net10.0-windows10.0.19041.0` (`PerMonitorV2`) | Identidad Cambiaso (`#0A263C`, `#0E4163`, `#0089B6`, `#C8A977`), `AppErrorHandler`, fuentes cacheadas, 55 íconos Lucide, vistas modulares y diálogos seguros. |
-| Pruebas | `tests/Sispro.Tests` | `xUnit` | **95 pruebas automatizadas** (Unit, Integration, Functional incl. Portable/Logging/RBAC/Exportaciones, UI STA, Regression y Stress). |
+| Negocio y Reportes | `src/Sispro.Services` | `ClosedXML 0.105.1` + `DocumentFormat.OpenXml 3.1.1` + `Windows.Data.Pdf` + `Sispro.AccessWorker.exe` (x86 `.NET Framework 4.x` del SO) | `AppRuntimePaths`, servicios RBAC transaccionales, `SystemConfigService`, `AccessProviderService`, `Jet32AccessProviderGateway`, `MdbImportService`, `SisproSyncHub`, exportadores `.xlsx`/`.pdf`/`.docx`/`.csv` e impresión. |
+| Interfaz | `src/Sispro.UI` | WinForms `net10.0-windows10.0.19041.0` (`PerMonitorV2`) | Identidad Cambiaso (`#0A263C`, `#0E4163`, `#0089B6`, `#C8A977`), `AppErrorHandler`, fuentes cacheadas, 55 íconos Lucide, vistas duales SQLite/Access y diálogos seguros. |
+| Pruebas | `tests/Sispro.Tests` | `xUnit` | **100 pruebas automatizadas** (Unit, Integration, Functional incl. Access Directo real `.mdb`, Portable/Logging/RBAC/Exportaciones, UI STA, Regression y Stress). |
 
 ---
 
@@ -77,7 +78,7 @@ No requiere instalar .NET Runtime, Visual C++ Redistributable ni Microsoft Offic
 dotnet build SISPRO.sln -c Debug --no-incremental
 dotnet build SISPRO.sln -c Release --no-incremental
 
-# Ejecutar las 95 pruebas automatizadas
+# Ejecutar las 100 pruebas automatizadas
 dotnet test SISPRO.sln -c Release --no-build
 
 # Publicar win-x64 Zero-Dep + Auditoría PE + ZIP Portable + Instalador Inno Setup 7 + SHA-256
@@ -88,6 +89,7 @@ dotnet test SISPRO.sln -c Release --no-build
 
 ## Documentación, Trazabilidad y Evidencias
 
+- [Auditoría Integral Access Directo (`.mdb`) y Benchmark `v4.8.0`](docs/AUDITORIA_ACCESS_DIRECTO_v4.8.0.md)
 - [Matriz Total de Trazabilidad de Archivos (`Markdown`)](docs/MATRIZ_TRAZABILIDAD_ARCHIVOS.md) · [CSV](docs/MATRIZ_TRAZABILIDAD_ARCHIVOS.csv)
 - [Mapa de Integración y Revisión](docs/MAPA_INTEGRACION_Y_REVISION.md) · [Informe Integral de Auditoría y Validación `v4.7.0`](INFORME_AUDITORIA_Y_VALIDACION_v4.7.0.md)
 - [Informe de Entrega `v4.7.0`](docs/INFORME_ENTREGA_v4.7.0.md) · [Checksums `v4.7.0`](docs/evidencias/v4.7.0/checksums_sha256.txt)

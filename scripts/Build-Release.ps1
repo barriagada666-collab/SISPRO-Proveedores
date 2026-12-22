@@ -28,13 +28,17 @@ function Get-PeImportedDlls([string]$FilePath) {
     $optHeaderSize = [BitConverter]::ToUInt16($bytes, $coffOffset + 16)
     $optHeaderOffset = $coffOffset + 20
     $magic = [BitConverter]::ToUInt16($bytes, $optHeaderOffset)
-    if ($magic -ne 0x020B) {
-        throw "Se esperaba binario PE32+ (win-x64) en '$FilePath', encontrado 0x$($magic.ToString('X4'))."
+    if ($magic -eq 0x020B) {
+        # PE32+ (x64) Import Table DataDirectory entry is at OptionalHeader + 120
+        $importRva = [BitConverter]::ToUInt32($bytes, $optHeaderOffset + 120)
+        $importSize = [BitConverter]::ToUInt32($bytes, $optHeaderOffset + 124)
+    } elseif ($magic -eq 0x010B) {
+        # PE32 (x86, ej. Sispro.AccessWorker.exe) Import Table DataDirectory entry is at OptionalHeader + 104
+        $importRva = [BitConverter]::ToUInt32($bytes, $optHeaderOffset + 104)
+        $importSize = [BitConverter]::ToUInt32($bytes, $optHeaderOffset + 108)
+    } else {
+        throw "Cabecera PE inválida en '$FilePath': Magic=0x$($magic.ToString('X4'))."
     }
-
-    # PE32+ Import Table DataDirectory entry is at OptionalHeader + 120
-    $importRva = [BitConverter]::ToUInt32($bytes, $optHeaderOffset + 120)
-    $importSize = [BitConverter]::ToUInt32($bytes, $optHeaderOffset + 124)
     if ($importRva -eq 0 -or $importSize -eq 0) {
         return @()
     }
@@ -132,7 +136,7 @@ $allowedOsDlls = @(
     'IMM32.dll','UxTheme.dll','dwmapi.dll','PROPSYS.dll','GdiPlus.dll','MSIMG32.dll','WLDAP32.dll',
     'Normaliz.dll','urlmon.dll','WINHTTP.dll','IPHLPAPI.dll','PSAPI.DLL','dbghelp.dll','cfgmgr32.dll'
 )
-foreach ($binName in @("SISPRO.exe", "e_sqlite3.dll", "coreclr.dll", "hostfxr.dll", "hostpolicy.dll")) {
+foreach ($binName in @("SISPRO.exe", "e_sqlite3.dll", "coreclr.dll", "hostfxr.dll", "hostpolicy.dll", "Sispro.AccessWorker.exe")) {
     $binPath = Join-Path $pubDir $binName
     if (-not (Test-Path $binPath)) {
         throw "Falta binario autocontenido crítico '$binPath'."
@@ -141,8 +145,9 @@ foreach ($binName in @("SISPRO.exe", "e_sqlite3.dll", "coreclr.dll", "hostfxr.dl
     foreach ($imp in $dllImports) {
         $isApiSet = $imp.StartsWith("api-ms-win-", [System.StringComparison]::OrdinalIgnoreCase) -or
                     $imp.StartsWith("ext-ms-win-", [System.StringComparison]::OrdinalIgnoreCase)
+        $isWorkerManagedHost = ($binName -eq "Sispro.AccessWorker.exe") -and $imp.Equals("mscoree.dll", [System.StringComparison]::OrdinalIgnoreCase)
         $isAllowed = $allowedOsDlls | Where-Object { $_.Equals($imp, [System.StringComparison]::OrdinalIgnoreCase) }
-        if (-not $isApiSet -and -not $isAllowed) {
+        if (-not $isApiSet -and -not $isAllowed -and -not $isWorkerManagedHost) {
             throw "Dependencia nativa externa no permitida detectada en '$binName': '$imp'"
         }
     }

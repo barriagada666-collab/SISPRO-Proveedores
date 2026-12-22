@@ -1,8 +1,19 @@
-﻿INFORMACIÓN DE LA VERSIÓN — SISPRO v4.7.0 (.NET 10)
+﻿INFORMACIÓN DE LA VERSIÓN — SISPRO v4.8.0 (.NET 10)
 ================================================================================
 
-RESUMEN DEL PAQUETE Y MEJORAS PRINCIPALES (03-12-2026)
+RESUMEN DEL PAQUETE Y MEJORAS PRINCIPALES (22-12-2026)
 --------------------------------------------------------------------------------
+• Access Directo (.mdb) para Proveedores y Saneamiento Guiado:
+  - Modo dual integrado en Mantenedores -> Proveedores (SQLite sispro.db y
+    Access Directo .mdb) con ruta configurable local o compartida en red (UNC)
+    y sincronización dual opcional hacia sispro.db.
+  - Puente persistente nativo de 32 bits (Sispro.AccessWorker.exe) sin
+    dependencias externas adicionales, con bloqueo .ldb mínimo, validación de
+    longitudes exactas Access (50/100/50/50/50), protección referencial frente
+    a OT_PROV y respaldo automático previo.
+  - Módulo integrado de Auditoría y Saneamiento Guiado (.mdb) para detectar y
+    corregir nombres duplicados, filas corruptas id=0 y correos heredados.
+
 • Empaquetado Zero Dependencias (.NET 10 Windows x64):
   - Instalación autónoma predeterminada en C:\temp\ con verificación previa de
     creación de carpeta y permisos de escritura.

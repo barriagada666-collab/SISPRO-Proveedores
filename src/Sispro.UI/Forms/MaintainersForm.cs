@@ -368,6 +368,63 @@ public sealed class MaintainersForm : UserControl
 
     private void BuildProvidersTab(TabPage page)
     {
+        Panel modeBar = new()
+        {
+            Dock = DockStyle.Top,
+            Height = 40,
+            BackColor = CambiasoTheme.SubtleFill,
+            Padding = new Padding(8, 4, 8, 4),
+            Margin = new Padding(0, 0, 0, 6)
+        };
+
+        FlowLayoutPanel modeFlow = new()
+        {
+            Dock = DockStyle.Fill,
+            WrapContents = false,
+            AutoSize = false
+        };
+
+        Label lblModeTitle = new()
+        {
+            Text = "Origen activo:",
+            AutoSize = true,
+            Font = CambiasoTheme.LabelFont,
+            ForeColor = CambiasoTheme.PrimaryDark,
+            Margin = new Padding(0, 7, 10, 0)
+        };
+
+        BtnModeSqlite = CambiasoTheme.CreateButton(
+            "SQLite SISPRO (sispro.db)",
+            AppIcon.Layers,
+            ButtonTone.Primary,
+            _toolTip,
+            "Administrar catálogo corporativo de proveedores en SQLite (sispro.db)",
+            width: 210,
+            height: 30);
+
+        BtnModeAccess = CambiasoTheme.CreateButton(
+            "Access Directo (.mdb)",
+            AppIcon.Provider,
+            ButtonTone.Secondary,
+            _toolTip,
+            "Trabajar directamente en la tabla Proveedores y OT_PROV del archivo Microsoft Access (.mdb)",
+            width: 196,
+            height: 30);
+
+        _lblProviderModeInfo = new Label
+        {
+            AutoSize = true,
+            Font = CambiasoTheme.SmallFont,
+            ForeColor = CambiasoTheme.TextMuted,
+            Margin = new Padding(10, 7, 0, 0),
+            Text = "Editando catálogo local/corporativo SQLite (sispro.db)."
+        };
+
+        modeFlow.Controls.AddRange([lblModeTitle, BtnModeSqlite, BtnModeAccess, _lblProviderModeInfo]);
+        modeBar.Controls.Add(modeFlow);
+
+        Panel modeHost = new() { Dock = DockStyle.Fill, Padding = new Padding(0, 6, 0, 0) };
+
         TableLayoutPanel layout = new() { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4 };
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 186));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
@@ -414,7 +471,27 @@ public sealed class MaintainersForm : UserControl
         layout.Controls.Add(bar, 0, 1);
         layout.Controls.Add(filterBar, 0, 2);
         layout.Controls.Add(grpGrid, 0, 3);
-        page.Controls.Add(layout);
+
+        _sqliteProvidersHost = layout;
+        AccessProvidersView = new Sispro.UI.Controls.AccessProvidersControl(_ctx, _session)
+        {
+            Dock = DockStyle.Fill,
+            Visible = false
+        };
+        AccessProvidersView.AccessCatalogChanged += (_, _) =>
+        {
+            LoadProviders();
+            CatalogsChanged?.Invoke(this, EventArgs.Empty);
+        };
+
+        BtnModeSqlite.Click += (_, _) => SwitchProvidersSource(useAccessDirect: false);
+        BtnModeAccess.Click += (_, _) => SwitchProvidersSource(useAccessDirect: true);
+
+        modeHost.Controls.Add(AccessProvidersView);
+        modeHost.Controls.Add(layout);
+
+        page.Controls.Add(modeHost);
+        page.Controls.Add(modeBar);
     }
 
     private void BuildAssetsTab(TabPage page)
@@ -918,7 +995,8 @@ public sealed class MaintainersForm : UserControl
             return;
         }
 
-        using MdbImportDialog dlg = new(_ctx, _session);
+        string initialMdb = AccessProviderService.ResolveDefaultAccessDatabasePath(_ctx.Settings.AccessDatabasePath);
+        using MdbImportDialog dlg = new(_ctx, _session, initialMdb);
         dlg.ShowDialog(FindForm());
         if (dlg.LastResult is not null)
         {
@@ -926,6 +1004,45 @@ public sealed class MaintainersForm : UserControl
             CatalogsChanged?.Invoke(this, EventArgs.Empty);
         }
     }
+
+    public void SwitchProvidersSource(bool useAccessDirect)
+    {
+        if (_sqliteProvidersHost is null || AccessProvidersView is null)
+        {
+            return;
+        }
+
+        _sqliteProvidersHost.Visible = !useAccessDirect;
+        AccessProvidersView.Visible = useAccessDirect;
+
+        ApplyModeButtonVisual(BtnModeSqlite, AppIcon.Layers, active: !useAccessDirect);
+        ApplyModeButtonVisual(BtnModeAccess, AppIcon.Provider, active: useAccessDirect);
+
+        _lblProviderModeInfo.Text = useAccessDirect
+            ? "Operando en vivo sobre Microsoft Access (.mdb) — tabla Proveedores y OT_PROV."
+            : "Editando catálogo local/corporativo SQLite (sispro.db).";
+
+        if (useAccessDirect)
+        {
+            AccessProvidersView.EnsureInitialLoad();
+        }
+    }
+
+    private static void ApplyModeButtonVisual(Button btn, AppIcon icon, bool active)
+    {
+        Color fore = active ? Color.White : CambiasoTheme.TextPrimary;
+        btn.BackColor = active ? CambiasoTheme.Primary : Color.White;
+        btn.ForeColor = fore;
+        btn.FlatAppearance.BorderColor = active ? CambiasoTheme.PrimaryDark : CambiasoTheme.BorderColor;
+        btn.FlatAppearance.MouseOverBackColor = active ? CambiasoTheme.PrimaryHover : CambiasoTheme.SubtleFill;
+        btn.Image = IconCatalog.Get(icon, fore, 16);
+    }
+
+    internal Button BtnModeSqlite { get; private set; } = null!;
+    internal Button BtnModeAccess { get; private set; } = null!;
+    internal Sispro.UI.Controls.AccessProvidersControl? AccessProvidersView { get; private set; }
+    private Control? _sqliteProvidersHost;
+    private Label _lblProviderModeInfo = null!;
 
     private static FlowLayoutPanel Wrap(string label, Control ctl)
     {

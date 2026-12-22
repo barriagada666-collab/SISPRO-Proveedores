@@ -1,0 +1,2 @@
+f2a9b2c57fba154aaf968a0c0a6dbf4e7822caa0c51ca3379ca05831b6d6e48e  SISPRO_Setup_v4.8.0_win-x64.exe
+ecf3c0ab92004ee5e5ce1be5f8863352c22384efddfde62a4c06255a8d8b3e05  SISPRO_Portable_v4.8.0_win-x64.zip

@@ -333,6 +333,50 @@ public sealed class DocumentExportService(
         }).ToList()
     };
 
+    public static TabularReportData BuildAccessProvidersReport(IReadOnlyList<AccessProviderRecord> providers, string? filterSummary = null) => new()
+    {
+        Title = "CATÁLOGO DIRECTO MICROSOFT ACCESS (.MDB) — PROVEEDORES",
+        SheetName = "Proveedores_Access",
+        FilterSummary = string.IsNullOrWhiteSpace(filterSummary) ? "Listado directo desde Microsoft Access" : filterSummary,
+        Landscape = true,
+        Columns =
+        [
+            new("ID Access", ExportColumnKind.Integer, 0.7),
+            new("Proveedor (nom_prov)", ExportColumnKind.Text, 2.2),
+            new("Dirección (dir_prov)", ExportColumnKind.Text, 2.1),
+            new("Teléfono (fono_prov)", ExportColumnKind.Text, 1.1),
+            new("Fax (fax_prov)", ExportColumnKind.Text, 1.0),
+            new("Correo (mail_prov)", ExportColumnKind.Text, 1.8),
+            new("OTs", ExportColumnKind.Integer, 0.6),
+            new("Observación", ExportColumnKind.Text, 1.2)
+        ],
+        Rows = providers.Select(p =>
+        {
+            List<string> notes = [];
+            if (p.NombreDuplicado)
+            {
+                notes.Add("Nombre duplicado");
+            }
+
+            if (p.CorreoNoEstandar)
+            {
+                notes.Add("Correo no estándar");
+            }
+
+            return new object?[]
+            {
+                p.IdProv,
+                p.Nombre,
+                p.Direccion,
+                p.Telefono,
+                p.Fax,
+                p.Correo,
+                p.CantidadOts,
+                notes.Count == 0 ? "OK" : string.Join("; ", notes)
+            };
+        }).ToList()
+    };
+
     public static TabularReportData BuildAssetTreeReport(IReadOnlyList<AssetTreeExportRow> nodes, string? filterSummary = null) => new()
     {
         Title = "ESTRUCTURA JERÁRQUICA DEL ÁRBOL DE ACTIVOS",

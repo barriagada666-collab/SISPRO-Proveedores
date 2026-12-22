@@ -14,6 +14,72 @@
     <PackageReference Include="DocumentFormat.OpenXml" Version="3.1.1" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Remove="Worker\SisproAccessWorker.cs" />
+    <None Include="Worker\SisproAccessWorker.cs" />
+  </ItemGroup>
+  <UsingTask TaskName="CompileAccessWorkerTask" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <CompilerPath ParameterType="System.String" Required="true" />
+      <SourceFile ParameterType="System.String" Required="true" />
+      <OutputExe ParameterType="System.String" Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Using Namespace="System" />
+      <Using Namespace="System.Diagnostics" />
+      <Using Namespace="System.IO" />
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        if (!File.Exists(CompilerPath))
+        {
+            Log.LogError("No se encontró el compilador .NET Framework x86 en '{0}'.", CompilerPath);
+            return false;
+        }
+        string outDir = Path.GetDirectoryName(OutputExe);
+        if (!string.IsNullOrEmpty(outDir))
+        {
+            Directory.CreateDirectory(outDir);
+        }
+        var psi = new ProcessStartInfo
+        {
+            FileName = CompilerPath,
+            Arguments = $"/nologo /platform:x86 /target:exe /optimize+ /warnaserror+ /warn:4 /utf8output /r:System.dll /r:System.Data.dll /r:System.Web.Extensions.dll /out:\"{OutputExe}\" \"{SourceFile}\"",
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true
+        };
+        using var proc = Process.Start(psi);
+        string stdout = proc.StandardOutput.ReadToEnd();
+        string stderr = proc.StandardError.ReadToEnd();
+        proc.WaitForExit();
+        if (!string.IsNullOrWhiteSpace(stdout))
+        {
+            Log.LogMessage(MessageImportance.Normal, stdout.Trim());
+        }
+        if (proc.ExitCode != 0)
+        {
+            Log.LogError("Error compilando Sispro.AccessWorker.exe (ExitCode {0}): {1} {2}", proc.ExitCode, stdout, stderr);
+            return false;
+        }
+      ]]></Code>
+    </Task>
+  </UsingTask>
+  <Target Name="BuildAccessWorkerExe" BeforeTargets="AssignTargetPaths;GetCopyToOutputDirectoryItems;GetCopyToPublishItems" Inputs="$(MSBuildProjectDirectory)\Worker\SisproAccessWorker.cs" Outputs="$(IntermediateOutputPath)Sispro.AccessWorker.exe">
+    <PropertyGroup>
+      <_Framework32Csc>$(SystemRoot)\Microsoft.NET\Framework\v4.0.30319\csc.exe</_Framework32Csc>
+      <_Framework32Csc Condition="!Exists('$(_Framework32Csc)')">C:\Windows\Microsoft.NET\Framework\v4.0.30319\csc.exe</_Framework32Csc>
+    </PropertyGroup>
+    <CompileAccessWorkerTask CompilerPath="$(_Framework32Csc)" SourceFile="$(MSBuildProjectDirectory)\Worker\SisproAccessWorker.cs" OutputExe="$(IntermediateOutputPath)Sispro.AccessWorker.exe" />
+  </Target>
+  <Target Name="AttachAccessWorkerContent" BeforeTargets="AssignTargetPaths;GetCopyToOutputDirectoryItems;GetCopyToPublishItems" DependsOnTargets="BuildAccessWorkerExe">
+    <ItemGroup>
+      <ContentWithTargetPath Include="$(IntermediateOutputPath)Sispro.AccessWorker.exe">
+        <TargetPath>Sispro.AccessWorker.exe</TargetPath>
+        <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+        <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+      </ContentWithTargetPath>
+    </ItemGroup>
+  </Target>
+  <ItemGroup>
     <InternalsVisibleTo Include="Sispro.Tests" />
   </ItemGroup>
 </Project>

@@ -145,6 +145,8 @@ public sealed class SisproApplicationContext : IDisposable
     public PrintService PrintService { get; private set; }
     public IMdbTableReader MdbTableReader { get; private set; }
     public MdbImportService MdbImportService { get; private set; }
+    public IAccessProviderGateway AccessGateway { get; private set; }
+    public AccessProviderService AccessProviderService { get; private set; }
     public SystemConfigService SystemConfigService { get; private set; }
 
     public event EventHandler<bool>? ConfigurationChanged;
@@ -186,6 +188,8 @@ public sealed class SisproApplicationContext : IDisposable
         PrintService = new PrintService(settings);
         MdbTableReader = new Jet32MdbTableReader();
         MdbImportService = new MdbImportService(ConnectionFactory, Providers, Requesters, Audit, MdbTableReader, SyncHub, Users);
+        AccessGateway = new Jet32AccessProviderGateway();
+        AccessProviderService = new AccessProviderService(AccessGateway, Providers, Audit, SyncHub, Users);
     }
 
     public void ReloadDatabase(string newDatabasePath, bool preserveProvidedCompanySettings = false, bool suppressNotifications = false)
@@ -209,6 +213,8 @@ public sealed class SisproApplicationContext : IDisposable
     internal void SwitchDatabaseTemporary(string temporaryDatabasePath, AppSettings temporaryValues)
     {
         Settings.DatabasePath = temporaryDatabasePath;
+        Settings.AccessDatabasePath = temporaryValues.AccessDatabasePath;
+        Settings.SyncAccessChangesToSqlite = temporaryValues.SyncAccessChangesToSqlite;
         Settings.CompanyName = temporaryValues.CompanyName;
         Settings.CompanyRut = temporaryValues.CompanyRut;
         Settings.CompanyDepartment = temporaryValues.CompanyDepartment;
@@ -218,6 +224,24 @@ public sealed class SisproApplicationContext : IDisposable
         AttachDatabaseServices(temporaryDatabasePath);
         SyncHub.Publish(Sispro.Core.Enums.DataChangeKind.All, "APLICAR_CONFIGURACION_TEMPORAL");
         NotifyConfigurationChanged(isTemporary: true);
+    }
+
+    public void SaveAccessDatabaseSettings(string accessMdbPath, bool syncToSqlite, string modifiedBy)
+    {
+        string normalized = string.IsNullOrWhiteSpace(accessMdbPath)
+            ? string.Empty
+            : Path.GetFullPath(accessMdbPath.Trim());
+        Settings.AccessDatabasePath = normalized;
+        Settings.SyncAccessChangesToSqlite = syncToSqlite;
+        AppSettingsStore.Save(Settings);
+
+        Dictionary<string, string> kv = new(StringComparer.OrdinalIgnoreCase)
+        {
+            [SystemConfigService.KeyAccessDatabasePath] = normalized,
+            [SystemConfigService.KeySyncAccessChangesToSqlite] = syncToSqlite ? bool.TrueString : bool.FalseString
+        };
+        SystemConfig.SaveAll(kv, modifiedBy);
+        NotifyConfigurationChanged(isTemporary: false);
     }
 
     internal void NotifyConfigurationChanged(bool isTemporary)
@@ -256,10 +280,13 @@ public sealed class SisproApplicationContext : IDisposable
         PrintService = new PrintService(Settings);
         MdbTableReader ??= new Jet32MdbTableReader();
         MdbImportService = new MdbImportService(ConnectionFactory, Providers, Requesters, Audit, MdbTableReader, SyncHub, Users);
+        AccessGateway ??= new Jet32AccessProviderGateway();
+        AccessProviderService = new AccessProviderService(AccessGateway, Providers, Audit, SyncHub, Users);
     }
 
     public void Dispose()
     {
+        AccessGateway.Dispose();
         SyncHub.Dispose();
     }
 }
