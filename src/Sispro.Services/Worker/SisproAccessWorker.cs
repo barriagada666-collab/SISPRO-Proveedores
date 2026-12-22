@@ -113,6 +113,10 @@ namespace Sispro.AccessWorker
                     {
                         response = HandleSanitize(req);
                     }
+                    else if (cmd == "read_snapshot")
+                    {
+                        response = HandleReadSnapshot(req);
+                    }
                     else
                     {
                         throw new WorkerException("Argument", "Comando Access no soportado: " + cmd);
@@ -940,6 +944,165 @@ namespace Sispro.AccessWorker
             return resp;
         }
 
+        private static Dictionary<string, object> HandleReadSnapshot(Dictionary<string, object> req)
+        {
+            Stopwatch sw = Stopwatch.StartNew();
+            string mdbPath = RequireExistingMdbPath(req);
+            long fileSize = new FileInfo(mdbPath).Length;
+            string providerUsed = string.Empty;
+
+            List<Dictionary<string, object>> providers = new List<Dictionary<string, object>>();
+            List<Dictionary<string, object>> requesters = new List<Dictionary<string, object>>();
+            List<Dictionary<string, object>> workOrders = new List<Dictionary<string, object>>();
+            List<Dictionary<string, object>> details = new List<Dictionary<string, object>>();
+
+            ExecuteWithRetry(mdbPath, ref providerUsed, delegate(OleDbConnection conn)
+            {
+                DataTable tablesSchema = conn.GetSchema("Tables");
+                HashSet<string> existingTables = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (DataRow row in tablesSchema.Rows)
+                {
+                    string tName = Convert.ToString(row["TABLE_NAME"], CultureInfo.InvariantCulture) ?? string.Empty;
+                    if (!string.IsNullOrWhiteSpace(tName))
+                    {
+                        existingTables.Add(tName);
+                    }
+                }
+
+                if (!existingTables.Contains("Proveedores"))
+                {
+                    throw new WorkerException("InvalidOperation", "El archivo MDB seleccionado no contiene la tabla requerida 'Proveedores'.");
+                }
+
+                using (OleDbCommand cmd = new OleDbCommand("SELECT [id_prov], [nom_prov], [dir_prov], [fono_prov], [fax_prov], [mail_prov] FROM [Proveedores]", conn))
+                using (OleDbDataReader r = cmd.ExecuteReader())
+                {
+                    while (r.Read())
+                    {
+                        string nom = ReadStr(r, 1);
+                        if (nom.Length == 0)
+                        {
+                            continue;
+                        }
+
+                        Dictionary<string, object> d = new Dictionary<string, object>();
+                        d["legacyIdProv"] = ReadInt(r, 0);
+                        d["nombre"] = nom;
+                        d["direccion"] = ReadStr(r, 2);
+                        d["telefono"] = ReadStr(r, 3);
+                        d["fax"] = ReadStr(r, 4);
+                        d["correo"] = ReadStr(r, 5);
+                        providers.Add(d);
+                    }
+                }
+
+                if (existingTables.Contains("Solicitante"))
+                {
+                    using (OleDbCommand cmd = new OleDbCommand("SELECT [id_sol], [nombre_sol], [ape_pat_sol], [ape_mat_sol], [fono_sol], [mail_sol], [alias] FROM [Solicitante]", conn))
+                    using (OleDbDataReader r = cmd.ExecuteReader())
+                    {
+                        while (r.Read())
+                        {
+                            string alias = ReadStr(r, 6);
+                            if (alias.Length == 0)
+                            {
+                                continue;
+                            }
+
+                            Dictionary<string, object> d = new Dictionary<string, object>();
+                            d["legacyIdSol"] = ReadInt(r, 0);
+                            d["nombre"] = ReadStr(r, 1);
+                            d["apellidoPaterno"] = ReadStr(r, 2);
+                            d["apellidoMaterno"] = ReadStr(r, 3);
+                            d["telefono"] = ReadStr(r, 4);
+                            d["correo"] = ReadStr(r, 5);
+                            d["alias"] = alias;
+                            requesters.Add(d);
+                        }
+                    }
+                }
+
+                if (existingTables.Contains("OT_PROV"))
+                {
+                    using (OleDbCommand cmd = new OleDbCommand(
+                        "SELECT [id_ot], [id_prov], [n_ot], [fecha_ot], [activo], [guia_des_ot], [id_n1], [id_n2], [id_n3], [id_n4], [id_n5], [id_n6], [id_n7], [id_n8], [id_n9], [id_n10], [id_nivel], [id_sol] FROM [OT_PROV]",
+                        conn))
+                    using (OleDbDataReader r = cmd.ExecuteReader())
+                    {
+                        while (r.Read())
+                        {
+                            int legacyIdOt = ReadInt(r, 0);
+                            int numeroOt = ReadInt(r, 2);
+                            if (numeroOt <= 0 || legacyIdOt <= 0)
+                            {
+                                continue;
+                            }
+
+                            int legacyIdSol = ReadInt(r, 17);
+                            Dictionary<string, object> d = new Dictionary<string, object>();
+                            d["legacyIdOt"] = legacyIdOt;
+                            d["legacyIdProv"] = ReadInt(r, 1);
+                            d["numeroOt"] = numeroOt;
+                            d["fechaOt"] = ReadDateIso(r, 3);
+                            d["activoFlag"] = ReadBool(r, 4);
+                            d["guiaDespacho"] = ReadInt(r, 5);
+                            d["idN1"] = ReadInt(r, 6);
+                            d["idN2"] = ReadInt(r, 7);
+                            d["idN3"] = ReadInt(r, 8);
+                            d["idN4"] = ReadInt(r, 9);
+                            d["idN5"] = ReadInt(r, 10);
+                            d["idN6"] = ReadInt(r, 11);
+                            d["idN7"] = ReadInt(r, 12);
+                            d["idN8"] = ReadInt(r, 13);
+                            d["idN9"] = ReadInt(r, 14);
+                            d["idN10"] = ReadInt(r, 15);
+                            d["idNivel"] = Math.Max(1, ReadInt(r, 16));
+                            d["legacyIdSol"] = legacyIdSol > 0 ? (object)legacyIdSol : null;
+                            workOrders.Add(d);
+                        }
+                    }
+                }
+
+                if (existingTables.Contains("Detalle_ot"))
+                {
+                    using (OleDbCommand cmd = new OleDbCommand("SELECT [Id_Det], [id_ot], [cantidad_det], [detalle_ot], [Estado_det] FROM [Detalle_ot]", conn))
+                    using (OleDbDataReader r = cmd.ExecuteReader())
+                    {
+                        while (r.Read())
+                        {
+                            int legacyIdOt = ReadInt(r, 1);
+                            string det = ReadStr(r, 3);
+                            if (legacyIdOt <= 0 || det.Length == 0)
+                            {
+                                continue;
+                            }
+
+                            Dictionary<string, object> d = new Dictionary<string, object>();
+                            d["legacyIdDet"] = ReadInt(r, 0);
+                            d["legacyIdOt"] = legacyIdOt;
+                            d["cantidad"] = ReadDecimal(r, 2);
+                            d["detalle"] = det;
+                            d["estadoDet"] = ReadBool(r, 4);
+                            details.Add(d);
+                        }
+                    }
+                }
+
+                return true;
+            });
+
+            Dictionary<string, object> resp = Ok();
+            resp["mdbPath"] = mdbPath;
+            resp["fileSizeBytes"] = fileSize;
+            resp["oleDbProviderUsed"] = providerUsed;
+            resp["queryElapsedMs"] = sw.ElapsedMilliseconds;
+            resp["providers"] = providers;
+            resp["requesters"] = requesters;
+            resp["workOrders"] = workOrders;
+            resp["workOrderDetails"] = details;
+            return resp;
+        }
+
         private static Dictionary<int, int> LoadOtCounts(OleDbConnection conn)
         {
             Dictionary<int, int> counts = new Dictionary<int, int>();
@@ -1247,6 +1410,51 @@ namespace Sispro.AccessWorker
             }
 
             return string.Empty;
+        }
+
+        private static bool ReadBool(OleDbDataReader r, int index)
+        {
+            if (r.IsDBNull(index))
+            {
+                return false;
+            }
+
+            object val = r.GetValue(index);
+            if (val is bool)
+            {
+                return (bool)val;
+            }
+
+            string text = (Convert.ToString(val, CultureInfo.InvariantCulture) ?? string.Empty).Trim().ToLowerInvariant();
+            return text == "1" || text == "true" || text == "-1" || text == "sí" || text == "si" || text == "yes";
+        }
+
+        private static decimal ReadDecimal(OleDbDataReader r, int index)
+        {
+            if (r.IsDBNull(index))
+            {
+                return 0m;
+            }
+
+            object val = r.GetValue(index);
+            if (val is decimal)
+            {
+                return (decimal)val;
+            }
+
+            decimal parsed;
+            string s = (Convert.ToString(val, CultureInfo.InvariantCulture) ?? string.Empty).Trim();
+            if (decimal.TryParse(s, NumberStyles.Any, CultureInfo.InvariantCulture, out parsed))
+            {
+                return parsed;
+            }
+
+            if (decimal.TryParse(s, NumberStyles.Any, CultureInfo.GetCultureInfo("es-CL"), out parsed))
+            {
+                return parsed;
+            }
+
+            return 0m;
         }
 
         private static string GetString(Dictionary<string, object> req, string key)

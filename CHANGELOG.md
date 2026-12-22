@@ -14,11 +14,15 @@ Todos los cambios relevantes del proyecto **SISPRO (Sistema de Gestión de Prove
   - Nuevo diálogo **Auditar / Sanear .mdb** con detección de proveedores duplicados (`BATERIAS TUBULAR S.A` `id=140` vs `191`), filas corruptas (`id_ot=0, id_prov=0, n_ot=0`), correos heredados no estándar (`19` registros en `OT_PROV.mdb`) y limpieza transaccional respaldada.
   - Nueva configuración persistente `AccessDatabasePath` y `SyncAccessChangesToSqlite` en `AppSettings`, `ConfiguracionSistema` y `SystemSettingsControl`.
 - **Optimización de Rendimiento Medida**:
-  - Lectura completa de 214 proveedores con conteo vivo `GROUP BY` sobre 7.285 filas de `OT_PROV`: reducida de `2.878,6 ms` (PowerShell CSV legado) a `477,0 ms` en frío (**6×**) y **`63,0 ms`** promedio en caliente (**45,7×** más rápido).
+  - Lectura completa de 214 proveedores con conteo vivo `GROUP BY` sobre 7.285 filas de `OT_PROV`: reducida de `2.878,6 ms` (PowerShell CSV legado) a `477,0 ms` en frío (**6,0×**) y **`63,0 ms`** promedio en caliente (**45,7×** más rápido).
+  - Lectura completa de importación (`Jet32MdbTableReader.ReadSnapshot` — 4 tablas / `15.310` filas): optimizada sobre la misma tubería JSON en memoria sin PowerShell ni archivos CSV temporales, bajando de `2.878,6 ms` a `407,2 ms` en caliente (**7,1×** más rápido).
+- **Empaquetado Dual Nativo x64 y x86 Zero Dependencias (`Sispro.UI.csproj`, `Setup_SISPRO.iss`, `Build-Release.ps1`, `ci.yml`, `release.yml`)**:
+  - Publicación `ReadyToRun` autocontenida y auditoría binaria PE32+/PE32 para ambas arquitecturas (`win-x64` y `win-x86`) generando instaladores Inno Setup `7.1.1` en `C:\temp\` y paquetes Portables ZIP independientes.
 
 ### Verificado
-- **Compilación y Seguridad**: `Debug` y `Release` (`--no-incremental`) con `0` errores, `0` advertencias, `0` supresiones y `0` vulnerabilidades NuGet.
-- **Suite Automatizada (`Release`)**: `100 / 100` pruebas `xUnit` aprobadas (`0` fallidas, `0` omitidas), incluyendo pruebas de integración reales sobre copia aislada de `OT_PROV.mdb` (`AccessDirectCrudTests`).
+- **Compilación y Seguridad**: `Debug` y `Release` (`Any CPU`, `x64` y `x86`) con `0` errores, `0` advertencias, `0` supresiones y `0` vulnerabilidades NuGet.
+- **Suite Automatizada (`Release`)**: **`101 / 101` pruebas `xUnit` aprobadas** (`0` fallidas, `0` omitidas), incluyendo integración real `.mdb`, `ReadSnapshot` sin PowerShell e interfaz STA (`AccessDirectCrudTests`).
+- **Instaladores y Portables `win-x64` y `win-x86` validados**: instalación silenciosa, consulta Jet 4.0 con `DOTNET_ROOT=""`, desinstalación preservando `Data\sispro.db` y paquetes portables autocontenidos.
 
 ---
 

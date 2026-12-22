@@ -281,6 +281,125 @@ public sealed class Jet32AccessProviderGateway : IAccessProviderGateway
         };
     }
 
+    public MdbSnapshot ReadSnapshot(string mdbPath)
+    {
+        JsonObject payload = new()
+        {
+            ["cmd"] = "read_snapshot",
+            ["mdbPath"] = mdbPath
+        };
+
+        using JsonDocument doc = SendCommand(payload);
+        JsonElement root = doc.RootElement;
+
+        List<MdbProviderRow> providers = [];
+        if (root.TryGetProperty("providers", out JsonElement provArr) && provArr.ValueKind == JsonValueKind.Array)
+        {
+            foreach (JsonElement el in provArr.EnumerateArray())
+            {
+                providers.Add(new MdbProviderRow
+                {
+                    LegacyIdProv = GetInt32(el, "legacyIdProv"),
+                    Nombre = GetString(el, "nombre"),
+                    Direccion = GetString(el, "direccion"),
+                    Telefono = GetString(el, "telefono"),
+                    Fax = GetString(el, "fax"),
+                    Correo = GetString(el, "correo")
+                });
+            }
+        }
+
+        List<MdbRequesterRow> requesters = [];
+        if (root.TryGetProperty("requesters", out JsonElement reqArr) && reqArr.ValueKind == JsonValueKind.Array)
+        {
+            foreach (JsonElement el in reqArr.EnumerateArray())
+            {
+                requesters.Add(new MdbRequesterRow
+                {
+                    LegacyIdSol = GetInt32(el, "legacyIdSol"),
+                    Alias = GetString(el, "alias"),
+                    Nombre = GetString(el, "nombre"),
+                    ApellidoPaterno = GetString(el, "apellidoPaterno"),
+                    ApellidoMaterno = GetString(el, "apellidoMaterno"),
+                    Telefono = GetString(el, "telefono"),
+                    Correo = GetString(el, "correo")
+                });
+            }
+        }
+
+        List<MdbWorkOrderRow> workOrders = [];
+        if (root.TryGetProperty("workOrders", out JsonElement otArr) && otArr.ValueKind == JsonValueKind.Array)
+        {
+            foreach (JsonElement el in otArr.EnumerateArray())
+            {
+                string dateText = GetString(el, "fechaOt");
+                DateTime parsedDate = DateTime.TryParseExact(
+                    dateText,
+                    "yyyy-MM-dd",
+                    CultureInfo.InvariantCulture,
+                    DateTimeStyles.None,
+                    out DateTime dt)
+                    ? dt
+                    : DateTime.Today;
+
+                int? legacySol = el.TryGetProperty("legacyIdSol", out JsonElement solEl) &&
+                                 solEl.ValueKind == JsonValueKind.Number &&
+                                 solEl.TryGetInt32(out int solVal) &&
+                                 solVal > 0
+                    ? solVal
+                    : null;
+
+                workOrders.Add(new MdbWorkOrderRow
+                {
+                    LegacyIdOt = GetInt32(el, "legacyIdOt"),
+                    NumeroOt = GetInt32(el, "numeroOt"),
+                    LegacyIdProv = GetInt32(el, "legacyIdProv"),
+                    LegacyIdSol = legacySol,
+                    FechaOt = parsedDate,
+                    ActivoFlag = GetBool(el, "activoFlag"),
+                    GuiaDespacho = GetInt32(el, "guiaDespacho"),
+                    IdN1 = GetInt32(el, "idN1"),
+                    IdN2 = GetInt32(el, "idN2"),
+                    IdN3 = GetInt32(el, "idN3"),
+                    IdN4 = GetInt32(el, "idN4"),
+                    IdN5 = GetInt32(el, "idN5"),
+                    IdN6 = GetInt32(el, "idN6"),
+                    IdN7 = GetInt32(el, "idN7"),
+                    IdN8 = GetInt32(el, "idN8"),
+                    IdN9 = GetInt32(el, "idN9"),
+                    IdN10 = GetInt32(el, "idN10"),
+                    IdNivel = Math.Max(1, GetInt32(el, "idNivel"))
+                });
+            }
+        }
+
+        List<MdbWorkOrderDetailRow> details = [];
+        if (root.TryGetProperty("workOrderDetails", out JsonElement detArr) && detArr.ValueKind == JsonValueKind.Array)
+        {
+            foreach (JsonElement el in detArr.EnumerateArray())
+            {
+                details.Add(new MdbWorkOrderDetailRow
+                {
+                    LegacyIdDet = GetInt32(el, "legacyIdDet"),
+                    LegacyIdOt = GetInt32(el, "legacyIdOt"),
+                    Cantidad = GetDecimal(el, "cantidad"),
+                    Detalle = GetString(el, "detalle"),
+                    EstadoDet = GetBool(el, "estadoDet")
+                });
+            }
+        }
+
+        return new MdbSnapshot
+        {
+            MdbPath = GetString(root, "mdbPath"),
+            FileSizeBytes = GetInt64(root, "fileSizeBytes"),
+            Providers = providers,
+            Requesters = requesters,
+            WorkOrders = workOrders,
+            WorkOrderDetails = details
+        };
+    }
+
     private JsonDocument SendCommand(JsonObject payload)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -503,6 +622,11 @@ public sealed class Jet32AccessProviderGateway : IAccessProviderGateway
 
     private static bool GetBool(JsonElement el, string name) =>
         el.TryGetProperty(name, out JsonElement prop) && prop.ValueKind == JsonValueKind.True;
+
+    private static decimal GetDecimal(JsonElement el, string name) =>
+        el.TryGetProperty(name, out JsonElement prop) && prop.ValueKind == JsonValueKind.Number && prop.TryGetDecimal(out decimal v)
+            ? v
+            : 0m;
 
     public void Dispose()
     {

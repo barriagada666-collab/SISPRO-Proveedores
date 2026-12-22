@@ -186,9 +186,9 @@ public sealed class SisproApplicationContext : IDisposable
         CsvExportService = new CsvExportService();
         DocumentExportService = new DocumentExportService(ExcelExportService, PdfExportService, WordExportService, CsvExportService);
         PrintService = new PrintService(settings);
-        MdbTableReader = new Jet32MdbTableReader();
-        MdbImportService = new MdbImportService(ConnectionFactory, Providers, Requesters, Audit, MdbTableReader, SyncHub, Users);
         AccessGateway = new Jet32AccessProviderGateway();
+        MdbTableReader = new Jet32MdbTableReader(AccessGateway as Jet32AccessProviderGateway);
+        MdbImportService = new MdbImportService(ConnectionFactory, Providers, Requesters, Audit, MdbTableReader, SyncHub, Users);
         AccessProviderService = new AccessProviderService(AccessGateway, Providers, Audit, SyncHub, Users);
     }
 
@@ -278,9 +278,9 @@ public sealed class SisproApplicationContext : IDisposable
         CsvExportService = new CsvExportService();
         DocumentExportService = new DocumentExportService(ExcelExportService, PdfExportService, WordExportService, CsvExportService);
         PrintService = new PrintService(Settings);
-        MdbTableReader ??= new Jet32MdbTableReader();
-        MdbImportService = new MdbImportService(ConnectionFactory, Providers, Requesters, Audit, MdbTableReader, SyncHub, Users);
         AccessGateway ??= new Jet32AccessProviderGateway();
+        MdbTableReader ??= new Jet32MdbTableReader(AccessGateway as Jet32AccessProviderGateway);
+        MdbImportService = new MdbImportService(ConnectionFactory, Providers, Requesters, Audit, MdbTableReader, SyncHub, Users);
         AccessProviderService = new AccessProviderService(AccessGateway, Providers, Audit, SyncHub, Users);
     }
 

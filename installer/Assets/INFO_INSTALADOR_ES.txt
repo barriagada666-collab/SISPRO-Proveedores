@@ -36,8 +36,8 @@ RESUMEN DEL PAQUETE Y MEJORAS PRINCIPALES (22-12-2026)
 
 REQUISITOS Y ACTUALIZACIÓN SEGURA
 --------------------------------------------------------------------------------
-• Sistema operativo: Windows 10 (19041+) o Windows 11 de 64 bits (x64).
+• Sistema operativo: Windows 10 (19041+) o Windows 11 (ediciones nativas x64 y x86).
 • Sin requisitos previos: no requiere instalar .NET Runtime, VC++ Redistributable
-  ni librerías externas.
+  ni librerías externas (incluye trabajador nativo x86 integrado para Access .mdb).
 • Actualización segura: la base de datos histórica Data\sispro.db y toda su
   información operativa se preservan intactas al actualizar o desinstalar.

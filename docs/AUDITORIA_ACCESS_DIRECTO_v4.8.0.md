@@ -46,6 +46,7 @@
 | Puente legado `Jet32MdbTableReader` (PowerShell + 4 CSV en disco) | Lectura snapshot completo | `2.878,6 ms` | Línea base (`1×`) |
 | Nuevo `Jet32AccessProviderGateway` (primer arranque en frío x86) | Consulta `Proveedores` + `GROUP BY OT_PROV` | `477,0 ms` | **`6,0×`** más rápido |
 | Nuevo `Jet32AccessProviderGateway` (promedio 5 llamadas en caliente) | Consulta `Proveedores` + `GROUP BY OT_PROV` | **`63,0 ms`** (`61,1..64,8 ms`) | **`45,7×`** más rápido |
+| Nuevo `Jet32MdbTableReader.ReadSnapshot` (tubería JSON en memoria) | Lectura snapshot completo 4 tablas (`15.310` filas, sin CSV ni PowerShell) | **`407,2 ms`** caliente (`999,5 ms` frío) | **`7,1×`** más rápido |
 
 ### 2.3 Integración Dual UI + Seguridad + Saneamiento
 - **`Mantenedores → Proveedores`:** Selector instantáneo entre **SQLite SISPRO (`sispro.db`)** y **Access Directo (`.mdb`)** manteniendo las 7 pestañas corporativas intactas.

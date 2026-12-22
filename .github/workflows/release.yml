@@ -1,4 +1,4 @@
-name: Release — Build Inno Setup & Publish GitHub Release
+name: Release — Build Inno Setup & Publish GitHub Release (x64 & x86)
 
 on:
   push:
@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Etiqueta de versión a publicar (ej. v4.5.0)'
+        description: 'Etiqueta de versión a publicar (ej. v4.8.0)'
         required: false
         default: ''
 
@@ -63,11 +63,11 @@ jobs:
           $isccVer = if (-not [string]::IsNullOrWhiteSpace($vi.FileVersion) -and $vi.FileVersion -ne '0.0.0.0') { $vi.FileVersion.Trim() } else { $vi.ProductVersion.Trim() }
           Write-Host "ISCC localizado en: $iscc ($isccVer)"
 
-      - name: Build, Test, Publish & Compile Inno Setup Installer
+      - name: Build, Test, Publish (x64 + x86) & Compile Inno Setup Installers
         shell: pwsh
         run: .\scripts\Build-Release.ps1
 
-      - name: Publish or Update GitHub Release with Installer Assets
+      - name: Publish or Update GitHub Release with x64 & x86 Assets
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
@@ -83,37 +83,43 @@ jobs:
             "v$appVer"
           }
 
-          $setupExe = "installer/Output/SISPRO_Setup_v${appVer}_win-x64.exe"
-          $portableZip = "installer/Output/SISPRO_Portable_v${appVer}_win-x64.zip"
+          $setupX64 = "installer/Output/SISPRO_Setup_v${appVer}_win-x64.exe"
+          $setupX86 = "installer/Output/SISPRO_Setup_v${appVer}_win-x86.exe"
+          $portX64 = "installer/Output/SISPRO_Portable_v${appVer}_win-x64.zip"
+          $portX86 = "installer/Output/SISPRO_Portable_v${appVer}_win-x86.zip"
           $checksumTxt = "installer/Output/checksums_sha256.txt"
-          if (-not (Test-Path $setupExe)) { throw "Falta el instalador '$setupExe'." }
-          if (-not (Test-Path $portableZip)) { throw "Falta el paquete portable '$portableZip'." }
-          if (-not (Test-Path $checksumTxt)) { throw "Falta '$checksumTxt'." }
 
-          $setupSha = (Get-FileHash $setupExe -Algorithm SHA256).Hash.ToLowerInvariant()
-          $setupBytes = (Get-Item $setupExe).Length
-          $portableSha = (Get-FileHash $portableZip -Algorithm SHA256).Hash.ToLowerInvariant()
-          $portableBytes = (Get-Item $portableZip).Length
+          foreach ($f in @($setupX64, $setupX86, $portX64, $portX86, $checksumTxt)) {
+            if (-not (Test-Path $f)) { throw "Falta artefacto requerido '$f'." }
+          }
+
           $notesFile = "docs/INFORME_ENTREGA_${tagName}.md"
           $notesPath = "$env:RUNNER_TEMP\release_notes.md"
 
           if (Test-Path $notesFile) {
             $baseNotes = Get-Content $notesFile -Raw -Encoding UTF8
           } else {
-            $baseNotes = "## SISPRO $tagName (.NET 10 — Zero Dependencias)`n`nInstalador corporativo y edición portable autocontenida para Windows x64."
+            $baseNotes = "## SISPRO $tagName (.NET 10 — Zero Dependencias x64 & x86)`n`nInstaladores Inno Setup 7 y ediciones portables autocontenidas para Windows x64 y x86."
           }
 
-          $notesLines = @(
-            $baseNotes.TrimEnd(),
-            "",
-            "---",
-            "",
-            "### Artefactos Publicados ($tagName)",
-            "- **Instalador Inno Setup 7 (ruta predeterminada ``C:\temp\``):** ``SISPRO_Setup_v${appVer}_win-x64.exe`` ($setupBytes bytes)",
-            "  - SHA-256: ``$setupSha``",
-            "- **Edición Portable Zero Dependencias (ZIP):** ``SISPRO_Portable_v${appVer}_win-x64.zip`` ($portableBytes bytes)",
-            "  - SHA-256: ``$portableSha``"
-          )
+          $notesLines = [System.Collections.Generic.List[string]]::new()
+          $notesLines.Add($baseNotes.TrimEnd())
+          $notesLines.Add("")
+          $notesLines.Add("---")
+          $notesLines.Add("")
+          $notesLines.Add("### Artefactos Publicados ($tagName · Zero Dependencias · x64 & x86)")
+          foreach ($item in @(
+            @{ Label = "Instalador Inno Setup 7 (64 bits · x64, ruta C:\temp\)"; Path = $setupX64 },
+            @{ Label = "Instalador Inno Setup 7 (32 bits · x86, ruta C:\temp\)"; Path = $setupX86 },
+            @{ Label = "Edición Portable Zero Dependencias (64 bits · x64 ZIP)"; Path = $portX64 },
+            @{ Label = "Edición Portable Zero Dependencias (32 bits · x86 ZIP)"; Path = $portX86 }
+          )) {
+            $bytes = (Get-Item $item.Path).Length
+            $sha = (Get-FileHash $item.Path -Algorithm SHA256).Hash.ToLowerInvariant()
+            $name = Split-Path $item.Path -Leaf
+            $notesLines.Add("- **$($item.Label):** ``$name`` ($bytes bytes)")
+            $notesLines.Add("  - SHA-256: ``$sha``")
+          }
           ($notesLines -join "`n") | Set-Content -Path $notesPath -Encoding UTF8
 
           $prevEap = $ErrorActionPreference
@@ -123,8 +129,8 @@ jobs:
           $ErrorActionPreference = $prevEap
 
           if ($releaseExists) {
-            gh release edit $tagName --title "SISPRO $tagName (.NET 10) — Instalador y Edición Portable" --notes-file $notesPath
-            gh release upload $tagName $setupExe $portableZip $checksumTxt --clobber
+            gh release edit $tagName --title "SISPRO $tagName (.NET 10 x64 & x86) — Instaladores y Ediciones Portables" --notes-file $notesPath
+            gh release upload $tagName $setupX64 $setupX86 $portX64 $portX86 $checksumTxt --clobber
           } else {
-            gh release create $tagName $setupExe $portableZip $checksumTxt --title "SISPRO $tagName (.NET 10) — Instalador y Edición Portable" --notes-file $notesPath --target $env:GITHUB_SHA
+            gh release create $tagName $setupX64 $setupX86 $portX64 $portX86 $checksumTxt --title "SISPRO $tagName (.NET 10 x64 & x86) — Instaladores y Ediciones Portables" --notes-file $notesPath --target $env:GITHUB_SHA
           }

@@ -477,4 +477,31 @@ public sealed class AccessDirectCrudTests
             Assert.Equal(btn.Text.Trim(), btn.Text);
         }
     }
+
+    [Fact]
+    public void Jet32MdbTableReader_FastWorkerPipeline_ReadsFullSnapshotWithoutPowerShellOrTempCsvs()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        string tempMdb = CopyTempMdb(FindRepoOtProvMdb());
+        try
+        {
+            using Jet32AccessProviderGateway gw = new();
+            Jet32MdbTableReader reader = new(gw);
+            MdbSnapshot snap = reader.ReadSnapshot(tempMdb);
+
+            Assert.Equal(214, snap.Providers.Count);
+            Assert.Equal(9, snap.Requesters.Count);
+            Assert.Equal(7284, snap.WorkOrders.Count);
+            Assert.Equal(7803, snap.WorkOrderDetails.Count);
+            Assert.Contains(snap.Providers, p => p.LegacyIdProv == 140 && p.Nombre == "BATERIAS TUBULAR S.A");
+        }
+        finally
+        {
+            TryDeleteFileAndSidecars(tempMdb);
+        }
+    }
 }
