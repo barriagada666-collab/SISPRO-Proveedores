@@ -5,6 +5,8 @@ using System.Data.OleDb;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 using System.Web.Script.Serialization;
@@ -41,6 +43,9 @@ namespace Sispro.AccessWorker
         private const int MaxTelefono = 50;
         private const int MaxFax = 50;
         private const int MaxCorreo = 50;
+
+        [DllImport("odbccp32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern bool SQLConfigDataSourceW(IntPtr hwndParent, int fRequest, string lpszDriver, string lpszAttributes);
 
         private static readonly JavaScriptSerializer Json = new JavaScriptSerializer
         {
@@ -116,6 +121,10 @@ namespace Sispro.AccessWorker
                     else if (cmd == "read_snapshot")
                     {
                         response = HandleReadSnapshot(req);
+                    }
+                    else if (cmd == "create_test_mdb")
+                    {
+                        response = HandleCreateTestMdb(req);
                     }
                     else
                     {
@@ -1101,6 +1110,194 @@ namespace Sispro.AccessWorker
             resp["workOrders"] = workOrders;
             resp["workOrderDetails"] = details;
             return resp;
+        }
+
+        private static Dictionary<string, object> HandleCreateTestMdb(Dictionary<string, object> req)
+        {
+            string mdbPath = GetString(req, "mdbPath").Trim();
+            if (mdbPath.Length == 0)
+            {
+                throw new WorkerException("Argument", "Debe indicar mdbPath.");
+            }
+
+            string dir = Path.GetDirectoryName(mdbPath);
+            if (!string.IsNullOrEmpty(dir))
+            {
+                Directory.CreateDirectory(dir);
+            }
+
+            if (File.Exists(mdbPath))
+            {
+                File.Delete(mdbPath);
+            }
+
+            bool created = SQLConfigDataSourceW(
+                IntPtr.Zero,
+                1,
+                "Microsoft Access Driver (*.mdb)",
+                "CREATE_DB=\"" + mdbPath + "\" General\0");
+
+            if (!created)
+            {
+                Type adoxType = Type.GetTypeFromProgID("ADOX.Catalog");
+                if (adoxType == null)
+                {
+                    throw new WorkerException("InvalidOperation", "No se pudo crear archivo .mdb vacío mediante ODBC ni ADOX.");
+                }
+
+                object cat = Activator.CreateInstance(adoxType);
+                try
+                {
+                    adoxType.InvokeMember(
+                        "Create",
+                        BindingFlags.InvokeMethod,
+                        null,
+                        cat,
+                        new object[] { "Provider=Microsoft.Jet.OLEDB.4.0;Data Source=" + mdbPath + ";" });
+                }
+                finally
+                {
+                    Marshal.FinalReleaseComObject(cat);
+                }
+            }
+
+            string providerUsed = string.Empty;
+            bool seedFixture = GetBool(req, "seedFixture");
+
+            ExecuteWithRetry(mdbPath, ref providerUsed, delegate(OleDbConnection conn)
+            {
+                using (OleDbCommand c = new OleDbCommand(
+                    "CREATE TABLE [Proveedores] ([id_prov] INT, [nom_prov] VARCHAR(50), [dir_prov] VARCHAR(100), [fono_prov] VARCHAR(50), [fax_prov] VARCHAR(50), [mail_prov] VARCHAR(50), CONSTRAINT [PrimaryKey] PRIMARY KEY ([id_prov], [nom_prov]))",
+                    conn))
+                {
+                    c.ExecuteNonQuery();
+                }
+
+                using (OleDbCommand c = new OleDbCommand(
+                    "CREATE TABLE [Solicitante] ([id_sol] INT PRIMARY KEY, [nombre_sol] VARCHAR(50), [ape_pat_sol] VARCHAR(50), [ape_mat_sol] VARCHAR(50), [fono_sol] VARCHAR(50), [mail_sol] VARCHAR(50), [alias] VARCHAR(50))",
+                    conn))
+                {
+                    c.ExecuteNonQuery();
+                }
+
+                using (OleDbCommand c = new OleDbCommand(
+                    "CREATE TABLE [OT_PROV] ([id_ot] INT, [id_prov] INT, [n_ot] INT, [fecha_ot] DATETIME, [activo] INT, [guia_des_ot] INT, [id_n1] SMALLINT, [id_n2] SMALLINT, [id_n3] SMALLINT, [id_n4] INT, [id_n5] INT, [id_n6] INT, [id_n7] INT, [id_n8] INT, [id_n9] INT, [id_n10] INT, [id_nivel] INT, [id_sol] INT)",
+                    conn))
+                {
+                    c.ExecuteNonQuery();
+                }
+
+                using (OleDbCommand c = new OleDbCommand(
+                    "CREATE TABLE [Detalle_ot] ([Id_Det] INT, [id_ot] INT, [cantidad_det] INT, [detalle_ot] MEMO, [Estado_det] BIT)",
+                    conn))
+                {
+                    c.ExecuteNonQuery();
+                }
+
+                if (seedFixture)
+                {
+                    SeedSyntheticFixture(conn);
+                }
+
+                return true;
+            });
+
+            Dictionary<string, object> resp = Ok();
+            resp["mdbPath"] = mdbPath;
+            resp["oleDbProviderUsed"] = providerUsed;
+            return resp;
+        }
+
+        private static void SeedSyntheticFixture(OleDbConnection conn)
+        {
+            using (OleDbTransaction tx = conn.BeginTransaction())
+            {
+                InsertFixtureProvider(conn, tx, 1, "ACEROS PLACILLA S.A.", "Av. Brasil 100", "32-210010", "", "contacto@acerosplacilla.cl");
+                InsertFixtureProvider(conn, tx, 83, "PROTECVAL INDUSTRIAL", "Limache 420", "32-2841111", "32-2841112", "framirez@protecval.cl, ventas@protecval.cl");
+                InsertFixtureProvider(conn, tx, 140, "BATERIAS TUBULAR S.A", "Av. Chena 12624, San Bernardo", "96.893.470-8", "22-9649740", "ventas@tubular.cl");
+                InsertFixtureProvider(conn, tx, 191, "BATERIAS TUBULAR S.A", "Av. Chena 12624, Parque Ind.", "96.893.470-8", "229649740", "SURRUTIA@TUBULAR.CL");
+                InsertFixtureProvider(conn, tx, 216, "TALLER MECANICO SUR", "Virginia Bravo 777", "32-2550000", "", "taller@mecsur.cl");
+
+                using (OleDbCommand scmd = new OleDbCommand(
+                    "INSERT INTO [Solicitante] ([id_sol], [nombre_sol], [ape_pat_sol], [ape_mat_sol], [fono_sol], [mail_sol], [alias]) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    conn, tx))
+                {
+                    AddIntParam(scmd, "@id", 1);
+                    AddTextParam(scmd, "@nom", "Luis", 50);
+                    AddTextParam(scmd, "@ap", "Reyes", 50);
+                    AddTextParam(scmd, "@am", "", 50);
+                    AddTextParam(scmd, "@fon", "32-20001", 50);
+                    AddTextParam(scmd, "@mail", "lreyes@cambiaso.cl", 50);
+                    AddTextParam(scmd, "@al", "L Reyes", 50);
+                    scmd.ExecuteNonQuery();
+                }
+
+                // Fila corrupta id_ot=0, id_prov=0, n_ot=0 + 15 OTs válidas para ID 140 + 1 OT para ID 1
+                InsertFixtureOt(conn, tx, 0, 0, 0, new DateTime(2020, 1, 1), 0, 0, 0);
+                for (int k = 1; k <= 15; k++)
+                {
+                    int otId = 1000 + k;
+                    InsertFixtureOt(conn, tx, otId, 140, 14000 + k, new DateTime(2026, 11, k), 1, 500 + k, 1);
+                    InsertFixtureDetail(conn, tx, 5000 + k, otId, 2, "Mantención batería tubular #" + k, true);
+                }
+
+                InsertFixtureOt(conn, tx, 2001, 1, 15001, new DateTime(2026, 11, 20), 0, 601, 1);
+                InsertFixtureDetail(conn, tx, 6001, 2001, 1, "Fabricación eje acero", false);
+
+                tx.Commit();
+            }
+        }
+
+        private static void InsertFixtureProvider(OleDbConnection conn, OleDbTransaction tx, int id, string nom, string dir, string fon, string fax, string mail)
+        {
+            using (OleDbCommand cmd = new OleDbCommand(
+                "INSERT INTO [Proveedores] ([id_prov], [nom_prov], [dir_prov], [fono_prov], [fax_prov], [mail_prov]) VALUES (?, ?, ?, ?, ?, ?)",
+                conn, tx))
+            {
+                AddIntParam(cmd, "@id", id);
+                AddTextParam(cmd, "@nom", nom, MaxNombre);
+                AddTextParam(cmd, "@dir", dir, MaxDireccion);
+                AddTextParam(cmd, "@fon", fon, MaxTelefono);
+                AddTextParam(cmd, "@fax", fax, MaxFax);
+                AddTextParam(cmd, "@mail", mail, MaxCorreo);
+                cmd.ExecuteNonQuery();
+            }
+        }
+
+        private static void InsertFixtureOt(OleDbConnection conn, OleDbTransaction tx, int idOt, int idProv, int nOt, DateTime fecha, int activo, int guia, int idSol)
+        {
+            using (OleDbCommand cmd = new OleDbCommand(
+                "INSERT INTO [OT_PROV] ([id_ot], [id_prov], [n_ot], [fecha_ot], [activo], [guia_des_ot], [id_n1], [id_n2], [id_n3], [id_n4], [id_n5], [id_n6], [id_n7], [id_n8], [id_n9], [id_n10], [id_nivel], [id_sol]) VALUES (?, ?, ?, ?, ?, ?, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, ?)",
+                conn, tx))
+            {
+                AddIntParam(cmd, "@p1", idOt);
+                AddIntParam(cmd, "@p2", idProv);
+                AddIntParam(cmd, "@p3", nOt);
+                OleDbParameter pf = new OleDbParameter("@p4", OleDbType.Date);
+                pf.Value = fecha;
+                cmd.Parameters.Add(pf);
+                AddIntParam(cmd, "@p5", activo);
+                AddIntParam(cmd, "@p6", guia);
+                AddIntParam(cmd, "@p7", idSol);
+                cmd.ExecuteNonQuery();
+            }
+        }
+
+        private static void InsertFixtureDetail(OleDbConnection conn, OleDbTransaction tx, int idDet, int idOt, int qty, string text, bool estado)
+        {
+            using (OleDbCommand cmd = new OleDbCommand(
+                "INSERT INTO [Detalle_ot] ([Id_Det], [id_ot], [cantidad_det], [detalle_ot], [Estado_det]) VALUES (?, ?, ?, ?, ?)",
+                conn, tx))
+            {
+                AddIntParam(cmd, "@p1", idDet);
+                AddIntParam(cmd, "@p2", idOt);
+                AddIntParam(cmd, "@p3", qty);
+                AddTextParam(cmd, "@p4", text, 255);
+                OleDbParameter pb = new OleDbParameter("@p5", OleDbType.Boolean);
+                pb.Value = estado;
+                cmd.Parameters.Add(pb);
+                cmd.ExecuteNonQuery();
+            }
         }
 
         private static Dictionary<int, int> LoadOtCounts(OleDbConnection conn)

@@ -400,6 +400,18 @@ public sealed class Jet32AccessProviderGateway : IAccessProviderGateway
         };
     }
 
+    internal void CreateTestMdb(string mdbPath, bool seedFixture = true)
+    {
+        JsonObject payload = new()
+        {
+            ["cmd"] = "create_test_mdb",
+            ["mdbPath"] = mdbPath,
+            ["seedFixture"] = seedFixture
+        };
+
+        using JsonDocument _ = SendCommand(payload);
+    }
+
     private JsonDocument SendCommand(JsonObject payload)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);

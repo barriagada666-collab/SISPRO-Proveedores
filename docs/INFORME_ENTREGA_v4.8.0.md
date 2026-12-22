@@ -38,8 +38,8 @@
 - **Seguridad NuGet**: `0` paquetes vulnerables en los 5 proyectos.
 - **Suite Automatizada (`Release`)**: **`101 / 101` pruebas `xUnit` aprobadas** (`0` fallidas, `0` omitidas), incluyendo pruebas reales de integración `.mdb`, concurrencia, saneamiento, `ReadSnapshot` sin PowerShell e interfaz STA.
 - **Validación Limpia de Distribuciones (`win-x64` y `win-x86`)**: instaladores silenciosos (`ExitCode=0`), pruebas Jet 4.0 con `DOTNET_ROOT=""`, desinstalación limpia preservando `Data\sispro.db` y paquetes portables verificados.
-- **Checksums `SHA-256` de compilación local de verificación**:
-  - `SISPRO_Setup_v4.8.0_win-x64.exe` (`58.011.596` bytes): `634c7c976092883ebc8b390595df4d7473a26bfb6fbceabc416136a6a05379f9`
-  - `SISPRO_Setup_v4.8.0_win-x86.exe` (`52.010.460` bytes): `b32cf7616d2ea966f5a797d4d44a38c2393503655ade6b4367fc6fce216ee8e6`
-  - `SISPRO_Portable_v4.8.0_win-x64.zip` (`88.568.274` bytes): `99eb4e6b985068fc3991b9fe3a27f3fbba0227027d50a3fb98d13f1f686c6117`
-  - `SISPRO_Portable_v4.8.0_win-x86.zip` (`81.140.489` bytes): `6fffee55d2d454b9c837ea36b11d5e022367d6dfdeefc7d41b8a0e234f5c8a64`
+- **Checksums `SHA-256` de compilación local verificada**:
+  - `SISPRO_Setup_v4.8.0_win-x64.exe` (`58.025.688` bytes): `96f3daa5e51b1830191507d05cb8a856e3056e43c4816f969969ce073977c8f9`
+  - `SISPRO_Setup_v4.8.0_win-x86.exe` (`52.028.896` bytes): `b2acc2d11d39f9e52acc46175d326e1d352f82ff531c330824eb05910c74639f`
+  - `SISPRO_Portable_v4.8.0_win-x64.zip` (`88.570.948` bytes): `16541b4a65a63432058555a0fe044dab3ab78549527061fb400a20a2e56f6c98`
+  - `SISPRO_Portable_v4.8.0_win-x86.zip` (`81.142.950` bytes): `0aaa2196ed24eba5ade31df73dcf2bea913dff0a1b959d6112a15b1eb4f00cbf`
