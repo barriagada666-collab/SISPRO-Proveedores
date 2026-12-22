@@ -1,8 +1,8 @@
-SISPRO v4.7.0 — EDICIÓN PORTABLE ZERO DEPENDENCIAS (.NET 10 Windows x64)
+SISPRO v4.8.0 — EDICIÓN PORTABLE ZERO DEPENDENCIAS (.NET 10 Windows x64 / x86)
 ================================================================================
 
 Esta carpeta contiene la edición Portable totalmente autocontenida de SISPRO
-para Windows de 64 bits (Windows 10 19041+ / Windows 11 x64).
+para Windows (nativa x64 y x86, Windows 10 19041+ / Windows 11).
 
 1. REQUISITOS PREVIOS: NINGUNO
    - No requiere instalar .NET Desktop Runtime, Microsoft Office, Adobe Reader,

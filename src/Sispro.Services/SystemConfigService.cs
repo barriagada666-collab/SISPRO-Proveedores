@@ -17,6 +17,8 @@ public sealed class SystemConfigService
     public const string KeyCompanyDepartment = "CompanyDepartment";
     public const string KeyCompanyAddress = "CompanyAddress";
     public const string KeyCompanyCity = "CompanyCity";
+    public const string KeyAccessDatabasePath = "AccessDatabasePath";
+    public const string KeySyncAccessChangesToSqlite = "SyncAccessChangesToSqlite";
 
     private readonly SisproApplicationContext _ctx;
     private AppSettings? _persistedSnapshot;
@@ -31,6 +33,8 @@ public sealed class SystemConfigService
     public static AppSettings CloneSettings(AppSettings src) => new()
     {
         DatabasePath = src.DatabasePath,
+        AccessDatabasePath = src.AccessDatabasePath,
+        SyncAccessChangesToSqlite = src.SyncAccessChangesToSqlite,
         CompanyName = src.CompanyName,
         CompanyRut = src.CompanyRut,
         CompanyDepartment = src.CompanyDepartment,
@@ -44,6 +48,17 @@ public sealed class SystemConfigService
     public void LoadFromDatabaseIntoSettings(AppSettings target)
     {
         IReadOnlyDictionary<string, string> dbValues = _ctx.SystemConfig.GetAll();
+        if (dbValues.TryGetValue(KeyAccessDatabasePath, out string? accessPath))
+        {
+            target.AccessDatabasePath = accessPath.Trim();
+        }
+
+        if (dbValues.TryGetValue(KeySyncAccessChangesToSqlite, out string? syncFlag) &&
+            bool.TryParse(syncFlag.Trim(), out bool parsedSync))
+        {
+            target.SyncAccessChangesToSqlite = parsedSync;
+        }
+
         if (dbValues.TryGetValue(KeyCompanyName, out string? name) && !string.IsNullOrWhiteSpace(name))
         {
             target.CompanyName = name.Trim();
@@ -179,6 +194,8 @@ public sealed class SystemConfigService
 
         Dictionary<string, string> kv = new(StringComparer.OrdinalIgnoreCase)
         {
+            [KeyAccessDatabasePath] = _ctx.Settings.AccessDatabasePath,
+            [KeySyncAccessChangesToSqlite] = _ctx.Settings.SyncAccessChangesToSqlite ? bool.TrueString : bool.FalseString,
             [KeyCompanyName] = _ctx.Settings.CompanyName,
             [KeyCompanyRut] = _ctx.Settings.CompanyRut,
             [KeyCompanyDepartment] = _ctx.Settings.CompanyDepartment,
@@ -210,9 +227,12 @@ public sealed class SystemConfigService
     private static AppSettings Normalize(AppSettings src)
     {
         string rawRut = src.CompanyRut?.Trim() ?? string.Empty;
+        string rawAccess = (src.AccessDatabasePath ?? string.Empty).Trim();
         return new AppSettings
         {
             DatabasePath = Path.GetFullPath((src.DatabasePath ?? string.Empty).Trim()),
+            AccessDatabasePath = string.IsNullOrEmpty(rawAccess) ? string.Empty : Path.GetFullPath(rawAccess),
+            SyncAccessChangesToSqlite = src.SyncAccessChangesToSqlite,
             CompanyName = (src.CompanyName ?? string.Empty).Trim(),
             CompanyRut = string.IsNullOrEmpty(rawRut) ? string.Empty : RutValidator.Format(rawRut),
             CompanyDepartment = (src.CompanyDepartment ?? string.Empty).Trim(),
@@ -223,6 +243,8 @@ public sealed class SystemConfigService
 
     private static void CopyCompanySettings(AppSettings from, AppSettings to)
     {
+        to.AccessDatabasePath = from.AccessDatabasePath;
+        to.SyncAccessChangesToSqlite = from.SyncAccessChangesToSqlite;
         to.CompanyName = from.CompanyName;
         to.CompanyRut = from.CompanyRut;
         to.CompanyDepartment = from.CompanyDepartment;
@@ -369,6 +391,39 @@ public sealed class SystemConfigService
             catch (Exception ex)
             {
                 errors.Add($"No fue posible validar la ruta de base de datos: {ex.Message}");
+            }
+        }
+
+        string rawAccessPath = (candidate.AccessDatabasePath ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(rawAccessPath))
+        {
+            checks.Add("Base de datos Access (.mdb): sin ruta fija (autodetección o selección directa en Mantenedores)");
+        }
+        else
+        {
+            string? accessFormatErr = AccessProviderService.ValidateAccessPathFormat(rawAccessPath);
+            if (accessFormatErr is not null)
+            {
+                errors.Add(accessFormatErr);
+            }
+            else
+            {
+                try
+                {
+                    string fullAccess = Path.GetFullPath(rawAccessPath);
+                    if (File.Exists(fullAccess))
+                    {
+                        checks.Add($"Archivo Access (.mdb) accesible: {fullAccess}");
+                    }
+                    else
+                    {
+                        errors.Add($"El archivo Access especificado no existe o no está accesible: {fullAccess}");
+                    }
+                }
+                catch (Exception ex)
+                {
+                    errors.Add($"Ruta Access inválida: {ex.Message}");
+                }
             }
         }
 

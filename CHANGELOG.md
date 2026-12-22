@@ -2,6 +2,30 @@
 
 Todos los cambios relevantes del proyecto **SISPRO (Sistema de Gestión de Proveedores y Órdenes de Trabajo — Cambiaso Hnos S.A.C.)** se documentan en este archivo siguiendo el estándar [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y [Semantic Versioning](https://semver.org/).
 
+## [4.8.0] — 2026-12-22
+
+### Agregado y Optimizado
+- **CRUD Directo en Microsoft Access (`.mdb` / `.accdb`) para Proveedores (`SisproAccessWorker`, `Jet32AccessProviderGateway`, `AccessProviderService`, `AccessProvidersControl`)**:
+  - Nuevo puente residente nativo de 32 bits (`Sispro.AccessWorker.exe`, `31.744` bytes, compilado en `/platform:x86` sobre `.NET Framework v4.0.30319` integrado en Windows 10/11 — Zero Dependencias) comunicado por tuberías UTF-8 JSON con `OleDbParameter` posicionales, reintentos ante bloqueos transitorios `.ldb`, `OLE DB Services=-4` (liberación inmediata de handles) y soporte `Jet.OLEDB.4.0` + `ACE.OLEDB.12.0`/`16.0`.
+  - **Modo dual integrado en `Mantenedores → Proveedores`**: selector rápido entre **SQLite SISPRO (`sispro.db`)** y **Access Directo (`.mdb`)** conservando intacta la estructura de 7 pestañas, con sincronización dual opcional automática hacia `sispro.db`, propagación en vivo vía `SisproSyncHub` y respaldo automático previo de `.mdb` en acciones sensibles/destructivas.
+  - **Validación estricta del esquema real Access**: longitudes máximas `nom_prov` (`50`), `dir_prov` (`100`), `fono_prov` (`50`), `fax_prov` (`50`) y `mail_prov` (`50`), asignación atómica de `id_prov = MAX(id_prov) + 1`, detección de conflictos de concurrencia por clave primaria compuesta `(id_prov, nom_prov)`, tolerancia controlada para correos heredados no estándar y bloqueo estricto de eliminación si existen OTs asociadas en `OT_PROV`.
+- **Auditoría de Integridad, OTs Directas y Saneamiento Guiado (`AccessHealthSanitizeDialog`, `AccessProviderWorkOrdersDialog`)**:
+  - Nuevo diálogo **Ver OTs / Reasignar** para consultar órdenes de trabajo directamente desde `OT_PROV`, `Solicitante` y `Detalle_ot` con reasignación transaccional entre proveedores Access previo respaldo.
+  - Nuevo diálogo **Auditar / Sanear .mdb** con detección de proveedores duplicados (`BATERIAS TUBULAR S.A` `id=140` vs `191`), filas corruptas (`id_ot=0, id_prov=0, n_ot=0`), correos heredados no estándar (`19` registros en `OT_PROV.mdb`) y limpieza transaccional respaldada.
+  - Nueva configuración persistente `AccessDatabasePath` y `SyncAccessChangesToSqlite` en `AppSettings`, `ConfiguracionSistema` y `SystemSettingsControl`.
+- **Optimización de Rendimiento Medida**:
+  - Lectura completa de 214 proveedores con conteo vivo `GROUP BY` sobre 7.285 filas de `OT_PROV`: reducida de `2.878,6 ms` (PowerShell CSV legado) a `477,0 ms` en frío (**6,0×**) y **`63,0 ms`** promedio en caliente (**45,7×** más rápido).
+  - Lectura completa de importación (`Jet32MdbTableReader.ReadSnapshot` — 4 tablas / `15.310` filas): optimizada sobre la misma tubería JSON en memoria sin PowerShell ni archivos CSV temporales, bajando de `2.878,6 ms` a `407,2 ms` en caliente (**7,1×** más rápido).
+- **Empaquetado Dual Nativo x64 y x86 Zero Dependencias (`Sispro.UI.csproj`, `Setup_SISPRO.iss`, `Build-Release.ps1`, `ci.yml`, `release.yml`)**:
+  - Publicación `ReadyToRun` autocontenida y auditoría binaria PE32+/PE32 para ambas arquitecturas (`win-x64` y `win-x86`) generando instaladores Inno Setup `7.1.1` en `C:\temp\` y paquetes Portables ZIP independientes.
+
+### Verificado
+- **Compilación y Seguridad**: `Debug` y `Release` (`Any CPU`, `x64` y `x86`) con `0` errores, `0` advertencias, `0` supresiones y `0` vulnerabilidades NuGet.
+- **Suite Automatizada (`Release`)**: **`101 / 101` pruebas `xUnit` aprobadas** (`0` fallidas, `0` omitidas), incluyendo integración real `.mdb`, `ReadSnapshot` sin PowerShell e interfaz STA (`AccessDirectCrudTests`).
+- **Instaladores y Portables `win-x64` y `win-x86` validados**: instalación silenciosa, consulta Jet 4.0 con `DOTNET_ROOT=""`, desinstalación preservando `Data\sispro.db` y paquetes portables autocontenidos.
+
+---
+
 ## [4.7.0] — 2026-12-03
 
 ### Agregado y Mejorado
